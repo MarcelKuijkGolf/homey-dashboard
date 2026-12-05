@@ -254,6 +254,44 @@
   }
   /* de grafiektitel blijft zonder pil: de legenda rechts past dan op een Nest Hub */
   .chartkop .label { background: none; padding: 0; }
+  /* ===== Licht thema: warme achtergrond, witte glaskaarten, gele accenten ===== */
+  :root {
+    --bg: #f3ece1;
+    --tile: rgba(255,255,255,.55);
+    --tile2: #efe7d8;
+    --line: #e0d6c4;
+    --text: #1d1b18;
+    --muted: #6b6358;
+    --eco: #8f877a;
+  }
+  html, body {
+    background:
+      radial-gradient(900px 600px at 10% -10%, rgba(255,255,255,.95), transparent 60%),
+      radial-gradient(700px 500px at 100% 110%, rgba(244,197,66,.28), transparent 60%),
+      linear-gradient(160deg, #f3ece1, #e7dccb);
+    color: var(--text);
+  }
+  @supports (backdrop-filter: blur(1px)) {
+    .tile {
+      background: linear-gradient(180deg, rgba(255,255,255,.7), rgba(255,255,255,.35)), rgba(255,255,255,.2);
+      border: 1px solid rgba(255,255,255,.85);
+      box-shadow: inset 0 1px 0 rgba(255,255,255,.9), 0 14px 34px rgba(80,60,30,.12);
+      backdrop-filter: blur(18px) saturate(150%);
+      -webkit-backdrop-filter: blur(18px) saturate(150%);
+    }
+    .mini {
+      background: linear-gradient(135deg, rgba(255,255,255,.85), rgba(255,255,255,.5));
+      border: 1px solid rgba(255,255,255,.9);
+      box-shadow: inset 0 1px 0 #fff, 0 8px 22px rgba(80,60,30,.1);
+    }
+    .mini::before {
+      background: radial-gradient(120% 60% at 0% 0%, rgba(255,255,255,.8), transparent 55%);
+    }
+  }
+  /* de vaste kleuren in de SVG's die voor donker waren */
+  .ring svg > circle:first-child { stroke: #e2d9c9; }
+  .grafiek line[stroke="#fff"] { stroke: #1d1b18; }
+  .grafiek text[fill="#fff"] { fill: #1d1b18; }
   .alarm { position: fixed; top: 0; left: 0; right: 0; z-index: 5;
     background: var(--leeg); color: #fff; font-weight: 700;
     font-size: 22px; text-align: center; padding: 10px;
