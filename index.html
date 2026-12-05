@@ -221,6 +221,39 @@
   .grafiek { flex: 1; min-height: 0; width: 100%; display: none; }
   .grafiek.aan { display: block; }
 
+  /* liquid glass op de vlakke tegels: glans, dunne rand en lichte vervorming
+     aan de bovenkant. Alleen CSS; de carrousels en grafieken blijven ongewijzigd. */
+  @supports (backdrop-filter: blur(1px)) {
+    .mini {
+      background:
+        linear-gradient(135deg, rgba(255,255,255,.14), rgba(255,255,255,.02) 45%, rgba(255,255,255,.07)),
+        rgba(22,27,34,.45);
+      backdrop-filter: blur(14px) saturate(160%);
+      -webkit-backdrop-filter: blur(14px) saturate(160%);
+      border: 1px solid rgba(255,255,255,.14);
+      box-shadow: inset 0 1px 0 rgba(255,255,255,.35),
+        inset 0 -14px 26px rgba(255,255,255,.04),
+        0 10px 26px rgba(0,0,0,.28);
+    }
+    .mini::before {
+      content: ''; position: absolute; inset: 0; border-radius: inherit;
+      pointer-events: none;
+      background: radial-gradient(120% 60% at 0% 0%, rgba(255,255,255,.2), transparent 55%);
+    }
+    .mini { position: relative; overflow: hidden; }
+    /* alle tegels: iets meer glans en diepte, net als de referentie */
+    .tile {
+      box-shadow: inset 0 1px 0 rgba(255,255,255,.14), 0 14px 34px rgba(0,0,0,.25);
+    }
+  }
+  /* koppen van de tegels als pil */
+  .label:first-child {
+    display: inline-block; background: rgba(255,255,255,.1);
+    padding: 0 10px; border-radius: 999px; color: var(--text);
+    text-transform: uppercase;
+  }
+  /* de grafiektitel blijft zonder pil: de legenda rechts past dan op een Nest Hub */
+  .chartkop .label { background: none; padding: 0; }
   .alarm { position: fixed; top: 0; left: 0; right: 0; z-index: 5;
     background: var(--leeg); color: #fff; font-weight: 700;
     font-size: 22px; text-align: center; padding: 10px;
@@ -228,6 +261,15 @@
   .melding { position: fixed; bottom: 6px; right: 14px;
     font-size: 12px; color: var(--muted); }
 
+  /* kleine Nest Hub (1024x600): de Niro-tegel krijgt kleinere letters, zodat de rijen erin passen */
+  @media (max-width: 1100px) and (max-height: 650px) {
+    .rij { padding: 3px 0; font-size: 15px; }
+    .rij b { font-size: 16px; }
+    .auto .soc { font-size: 40px; }
+    .niroimg { max-height: 64px; }
+    .weg { top: 82px; }
+    .auto .autolaad { font-size: 13px; }
+  }
   @media (min-width: 1200px) {
     .klok { font-size: 56px; }
     .ring { width: 164px; height: 164px; }
@@ -384,7 +426,7 @@ if (H && H.includes(':')) {
 const VAR_NAAM = P.get('var') || Q.get('var') || 'Dashboard data';
 const VERVERS_MS = 60000;
 // bij elke wijziging ophogen, dan laadt de Nest Hub de nieuwe versie
-const VERSIE = '2026-11-09-02';
+const VERSIE = '2026-12-05-01';
 const WISSEL_MS = 15000;
 
 // 09-11-2026 MK Z = eigen zon: batterij laadt met zelf opgewekte stroom
