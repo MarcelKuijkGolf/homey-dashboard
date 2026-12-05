@@ -292,6 +292,16 @@
   .ring svg > circle:first-child { stroke: #e2d9c9; }
   .grafiek line[stroke="#fff"] { stroke: #1d1b18; }
   .grafiek text[fill="#fff"] { fill: #1d1b18; }
+  /* Binnen als lijst: label links, temperatuur rechts, met stippellijnen ertussen */
+  .kamer { padding: 6px 0 10px; border-bottom: 1px dashed var(--line); }
+  .kamer .t { font-size: 34px; font-weight: 700; }
+  .kamers2 { flex-direction: column; gap: 0; }
+  .kamer2 { display: flex; justify-content: space-between; align-items: center;
+    padding: 10px 0; border-bottom: 1px dashed var(--line); }
+  .kamer2:last-child { border-bottom: 0; }
+  .kamer2 .n { font-size: 16px; color: var(--muted); }
+  .kamer2 .t2 { font-size: 28px; font-weight: 700; }
+  #bovenlijn:empty { display: none; }
   .alarm { position: fixed; top: 0; left: 0; right: 0; z-index: 5;
     background: var(--leeg); color: #fff; font-weight: 700;
     font-size: 22px; text-align: center; padding: 10px;
@@ -547,9 +557,9 @@ async function haal() {
 
 // 15-11-2026 MK containers die aan de weg moeten: de kleur bepaalt de afbeelding
 const CONTAINERS = {
-  groen: ['img/container-groen.webp', 'GFT'],
-  blauw: ['img/container-blauw.webp', 'Papier'],
-  oranje: ['img/container-oranje.webp', 'PMD']
+  groen: ['img/container-groen.png', 'GFT'],
+  blauw: ['img/container-blauw.png', 'Papier'],
+  oranje: ['img/container-oranje.png', 'PMD']
 };
 // 15-11-2026 MK Binnen wisselt tussen de temperaturen (dia 0) en de containers (dia 1)
 let binHeeftCont = false, dia = 0, diaTimer = null;
@@ -716,12 +726,12 @@ function teken(d) {
   $('binStip').hidden = !heeftLijst;
   if (!cont.length) {
     $('contImg').hidden = true;
-    $('contRust').hidden = false;
+    $('contRust').toggleAttribute('hidden', false);
     $('contLabel').textContent = 'Niets nodig';
     $('contNaam').textContent = 'Geen container aan de weg';
   } else {
     $('contImg').hidden = false;
-    $('contRust').hidden = true;
+    $('contRust').toggleAttribute('hidden', true);
     $('contLabel').textContent = 'Morgen aan de weg';
     $('contImg').src = CONTAINERS[cont[0].k][0];
     $('contNaam').textContent = cont.map(c => CONTAINERS[c.k][1]).join(' + ') + (cont[0].d ? ' · ' + cont[0].d : '');
