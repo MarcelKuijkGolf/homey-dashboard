@@ -794,6 +794,8 @@ function zonAfwijking(dagen) {
 
 // 15-11-2026 MK besparing batterijplan per dag, met het totaal van de week erbij
 function besGrafiek(dagen) {
+  // 09-12-2026 MK dag zonder werkelijke kost (eur null of ontbrekend) telt als 0, anders crasht toFixed
+  dagen = dagen.map(x => ({ ...x, eur: typeof x.eur === 'number' ? x.eur : 0 }));
   const svg = $('besGrafiek');
   const [W, H] = maat(svg);
   const komma = v => v.toFixed(2).replace('.', ',');
