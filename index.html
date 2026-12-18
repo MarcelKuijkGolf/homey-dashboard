@@ -484,7 +484,7 @@ if (H && H.includes(':')) {
 const VAR_NAAM = P.get('var') || Q.get('var') || 'Dashboard data';
 const VERVERS_MS = 60000;
 // bij elke wijziging ophogen, dan laadt de Nest Hub de nieuwe versie
-const VERSIE = '2026-12-18-01';
+const VERSIE = '2026-12-18-02';
 const WISSEL_MS = 15000;
 
 // 09-11-2026 MK Z = eigen zon: batterij laadt met zelf opgewekte stroom
@@ -562,7 +562,20 @@ async function haal() {
   const vars = await r.json();
   const v = Object.values(vars).find(x => x.name === VAR_NAAM);
   if (!v) throw new Error('Variabele "' + VAR_NAAM + '" niet gevonden');
-  return JSON.parse(v.value);
+  const d = JSON.parse(v.value);
+  // 18-12-2026 MK weer en waarschuwing voor Dronten, van het KNMI-script (elk uur)
+  d.weer = null;
+  const w = Object.values(vars).find(x => x.name === 'Weer Dronten');
+  if (w && w.value) {
+    try {
+      const weer = JSON.parse(w.value);
+      // ouder dan 3 uur: niet tonen
+      const oud = !weer.bijgewerkt
+        || Date.now() - Date.parse(weer.bijgewerkt) > 3 * 3600000;
+      d.weer = oud ? null : weer;
+    } catch (e) { /* ongeldige weergegevens: geen weerdia */ }
+  }
+  return d;
 }
 
 // 15-11-2026 MK containers die aan de weg moeten: de kleur bepaalt de afbeelding
