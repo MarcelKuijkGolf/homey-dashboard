@@ -194,6 +194,12 @@
   .kamer .n { color: var(--muted); font-size: 16px; }
   .dia { display: flex; flex-direction: column; flex: 1; min-height: 0; }
   .dia[hidden] { display: none; }
+  .wa { border-left: 6px solid var(--kleur); padding: 8px 10px; border-radius: 10px;
+    background: rgba(255,255,255,.04); font-size: 13px; line-height: 1.35; margin-top: 10px; }
+  .wa b { display: block; font-size: 15px; }
+  .wa p { margin: 4px 0 0; }
+  .wa small { display: block; color: var(--muted); margin-top: 4px; }
+  .wa em { display: block; font-style: normal; color: var(--muted); margin-top: 4px; }
   .stip { display: flex; gap: 6px; justify-content: center; margin-top: 6px; }
   .stip[hidden] { display: none; }
   .stip i { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); opacity: .4; }
@@ -435,7 +441,11 @@
         <div><small id="contLabel">Aan de weg</small><b id="contNaam">-</b></div>
       </div>
     </div>
-    <div class="stip" id="binStip" hidden><i class="on"></i><i></i></div>
+    <div class="dia" id="diaWeer" hidden>
+      <div class="label">Weer Dronten</div>
+      <div id="weerBlok"></div>
+    </div>
+    <div class="stip" id="binStip" hidden><i class="on"></i><i></i><i></i></div>
   </div>
 
   <div class="tile chart">
@@ -474,7 +484,7 @@ if (H && H.includes(':')) {
 const VAR_NAAM = P.get('var') || Q.get('var') || 'Dashboard data';
 const VERVERS_MS = 60000;
 // bij elke wijziging ophogen, dan laadt de Nest Hub de nieuwe versie
-const VERSIE = '2026-12-05-02';
+const VERSIE = '2026-12-18-01';
 const WISSEL_MS = 15000;
 
 // 09-11-2026 MK Z = eigen zon: batterij laadt met zelf opgewekte stroom
@@ -519,7 +529,7 @@ function demo() {
   return { t: new Date().toISOString(), soc: 87, bW: 450, sW: 0, zon: { vandaag: 3.4, maand: 41.2 },
     gW: -20, m: 'E', advies: 'Eco (€ 0,24) | 23:00 Sparen',
     sturing: true, sturingTekst: 'Eco',
-    prijs: 0.24, temp: 10.4, niro: 62,
+    prijs: 0.24, temp: 10.4, niro: 62, weer: { waarschuwing: null },
     dag: { kopen: 1.12, verkopen: 0.48, kwhIn: 6.4, kwhUit: 2.1,
       saldo: -0.64 },
     maand: { kopen: 31.2, verkopen: 22.4, kwhIn: 180, kwhUit: 90,
@@ -562,16 +572,50 @@ const CONTAINERS = {
   oranje: ['img/container-oranje.png', 'PMD']
 };
 // 15-11-2026 MK Binnen wisselt tussen de temperaturen (dia 0) en de containers (dia 1)
-let binHeeftCont = false, dia = 0, diaTimer = null;
+// 18-12-2026 MK weerblok als derde dia in deze tegel; dia 0 temperatuur, 1 containers, 2 weer
+let binHeeftCont = false, weerZichtbaar = false, dia = 0, diaTimer = null;
+const WEER_KLEUR = { geel: '#ffd400', oranje: '#ff8c00', rood: '#d7261e' };
+function esc(t) {
+  return String(t == null ? '' : t).replace(/[&<>"']/g, c =>
+    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+}
+function beschikbaar() {
+  return [0, 1, 2].filter(i => i === 0 || (i === 1 && binHeeftCont) || (i === 2 && weerZichtbaar));
+}
 function diaToon() {
-  $('diaTemp').hidden = dia !== 0;
-  $('diaCont').hidden = dia !== 1;
-  $('binStip').querySelectorAll('i').forEach((s, i) => s.classList.toggle('on', i === dia));
+  const set = beschikbaar();
+  if (!set.includes(dia)) dia = set[0];
+  ['diaTemp', 'diaCont', 'diaWeer'].forEach((id, i) => { $(id).hidden = i !== dia; });
+  $('binStip').hidden = set.length < 2;
+  $('binStip').querySelectorAll('i').forEach((s, i) => {
+    s.hidden = !set.includes(i);
+    s.classList.toggle('on', i === dia);
+  });
 }
 function diaWissel() {
-  if (!binHeeftCont) return;
-  dia = 1 - dia;
+  const set = beschikbaar();
+  if (set.length < 2) return;
+  dia = set[(set.indexOf(dia) + 1) % set.length];
   diaToon();
+}
+// d.weer = { waarschuwing: null | { kleur, fenomeen, titel, geldig, advies } }
+// ontbreekt d.weer, dan is er geen weerdia en blijft de tegel zoals die was
+function toonWeer(w) {
+  weerZichtbaar = !!w;
+  if (!w) { $('weerBlok').innerHTML = ''; return; }
+  const wa = w.waarschuwing;
+  if (!wa) {
+    $('weerBlok').innerHTML = '<div class="wa" style="--kleur:#2e9e4f"><b>Geen waarschuwing</b>'
+      + '<small>Voor Dronten is nu niets van kracht</small></div>';
+    return;
+  }
+  const kleur = WEER_KLEUR[wa.kleur] || '#8b949e';
+  $('weerBlok').innerHTML = '<div class="wa" style="--kleur:' + kleur + '">'
+    + '<b>' + esc(wa.kleur) + ': ' + esc(wa.fenomeen) + '</b>'
+    + '<p>' + esc(wa.titel) + '</p>'
+    + (wa.geldig ? '<small>' + esc(wa.geldig) + '</small>' : '')
+    + (wa.advies ? '<em>' + esc(wa.advies) + '</em>' : '')
+    + '</div>';
 }
 
 function teken(d) {
@@ -723,7 +767,6 @@ function teken(d) {
   const heeftLijst = Array.isArray(d.containers);
   const cont = heeftLijst ? d.containers.filter(c => CONTAINERS[c.k]) : [];
   binHeeftCont = heeftLijst;
-  $('binStip').hidden = !heeftLijst;
   if (!cont.length) {
     $('contImg').hidden = true;
     $('contRust').toggleAttribute('hidden', false);
@@ -736,10 +779,10 @@ function teken(d) {
     $('contImg').src = CONTAINERS[cont[0].k][0];
     $('contNaam').textContent = cont.map(c => CONTAINERS[c.k][1]).join(' + ') + (cont[0].d ? ' · ' + cont[0].d : '');
   }
-  if (!heeftLijst) dia = 0;
+  toonWeer(d.weer);
   diaToon();
-  if (heeftLijst && !diaTimer) diaTimer = setInterval(diaWissel, 8000);
-  if (!heeftLijst && diaTimer) { clearInterval(diaTimer); diaTimer = null; }
+  if (beschikbaar().length > 1 && !diaTimer) diaTimer = setInterval(diaWissel, 8000);
+  if (beschikbaar().length < 2 && diaTimer) { clearInterval(diaTimer); diaTimer = null; }
   $('boven').textContent = graad(d.boven);
   $('kleinehal').textContent = graad(d.kleineHal);
   $('bovenrij').style.display = d.boven == null ? 'none' : '';
