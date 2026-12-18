@@ -194,12 +194,22 @@
   .kamer .n { color: var(--muted); font-size: 16px; }
   .dia { display: flex; flex-direction: column; flex: 1; min-height: 0; }
   .dia[hidden] { display: none; }
-  .wa { border-left: 6px solid var(--kleur); padding: 8px 10px; border-radius: 10px;
-    background: rgba(255,255,255,.04); font-size: 13px; line-height: 1.35; margin-top: 10px; }
-  .wa b { display: block; font-size: 15px; }
-  .wa p { margin: 4px 0 0; }
-  .wa small { display: block; color: var(--muted); margin-top: 4px; }
-  .wa em { display: block; font-style: normal; color: var(--muted); margin-top: 4px; }
+  /* 18-12-2026 MK weerdia en containerdia vullen de hele tegel */
+  #weerBlok { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .wa { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center;
+    border-left: 8px solid var(--kleur); padding: 12px 16px; border-radius: 12px;
+    background: rgba(255,255,255,.04); font-size: 17px; line-height: 1.4; margin-top: 10px; }
+  .wa b { display: block; font-size: 28px; line-height: 1.2; }
+  .wa p { margin: 8px 0 0; font-size: 19px; }
+  .wa small { display: block; color: var(--muted); margin-top: 8px; font-size: 15px; }
+  .wa em { display: block; font-style: normal; color: var(--muted); margin-top: 10px; font-size: 16px; }
+  #diaCont .cont { flex: 1; min-height: 0; flex-direction: column; justify-content: center;
+    text-align: center; margin-top: 0; }
+  #diaCont .cont img { flex: 1; min-height: 0; height: auto; width: auto; max-width: 100%;
+    object-fit: contain; }
+  #diaCont .cont small { font-size: 16px; }
+  #diaCont .cont b { font-size: 28px; white-space: normal; }
+  #diaCont .cont div { text-align: center; }
   .stip { display: flex; gap: 6px; justify-content: center; margin-top: 6px; }
   .stip[hidden] { display: none; }
   .stip i { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); opacity: .4; }
@@ -484,7 +494,7 @@ if (H && H.includes(':')) {
 const VAR_NAAM = P.get('var') || Q.get('var') || 'Dashboard data';
 const VERVERS_MS = 60000;
 // bij elke wijziging ophogen, dan laadt de Nest Hub de nieuwe versie
-const VERSIE = '2026-12-18-02';
+const VERSIE = '2026-12-18-03';
 const WISSEL_MS = 15000;
 
 // 09-11-2026 MK Z = eigen zon: batterij laadt met zelf opgewekte stroom
