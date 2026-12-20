@@ -1,8 +1,11 @@
 // extra.js: extra onderdelen voor index.html (Nest Hub) en app.html (telefoon)
 // 20-12-2026 MK energiestromen, fasebelasting, winstreeks, prijscurve, systeemgezondheid
+// 20-12-2026 MK leeftijd gegevens, rode balk, Alfen kleiner, vol om, nachtstand Nest Hub
 //
 // Uitzetten zonder iets weg te halen:
-//  - in de link: &uit=fase,winst (namen: stromen, fase, winst, curve, systeem), of &uit=alles
+//  - in de link: &uit=fase,winst (namen: stromen, fase, winst, curve, systeem, leeftijd, balk,
+//    alfen, volom, nacht), of &uit=alles
+//  - nachtstand testen overdag: &nacht=aan
 //  - of hieronder in EXTRA_AAN een onderdeel op false zetten
 // Helemaal weghalen: de regel <script src="extra.js..."> in index.html en app.html verwijderen.
 // De pagina's werken zonder dit bestand gewoon zoals voor 20-12-2026.
@@ -10,7 +13,8 @@
 // aanroepen naar GivEnergy of Kia. Alleen de fasestroom wordt, als de sleutel dat mag,
 // elke minuut rechtstreeks bij Homey gelezen (Pulse), anders elke 10 min uit de data.
 
-const EXTRA_AAN = { stromen: true, fase: true, winst: true, curve: true, systeem: true };
+const EXTRA_AAN = { stromen: true, fase: true, winst: true, curve: true, systeem: true,
+  leeftijd: true, balk: true, alfen: true, volom: true, nacht: true };
 (function () {
   const p = new URLSearchParams(location.hash.slice(1));
   const q = new URLSearchParams(location.search);
@@ -386,8 +390,11 @@ function systeem(svg, d, k) {
 }
 
 // ---------- waarschuwing bovenaan ----------
+// rode balk bij een fasepauze, de GivEnergy-limiet of een andere fout (de storing
+// "geen net" heeft al een eigen rode balk)
 function extraWaarschuwing(d) {
-  if (EXTRA_AAN.fase && d.laadmodus === 'pauze') return 'Laden gepauzeerd: een fase is te zwaar belast';
+  if (!EXTRA_AAN.balk) return null;
+  if (d.laadmodus === 'pauze') return 'Laden gepauzeerd: een fase is te zwaar belast';
   if (EXTRA_AAN.systeem) {
     const r = systeemRijen(d);
     const f = r && r.find(x => x.e === 2);
@@ -421,4 +428,67 @@ function extraDemo() {
       niro: nu - 40 * 60000, niroWeg: false, pulse: nu - 60000, tibber: nu - 20 * 60000,
       hub: { woonkamer: nu - 3 * 60000, hal: nu - 50 * 60000 } },
   };
+}
+
+// ---------- leeftijd van de gegevens ----------
+function leeftijdTekst(d) {
+  if (!d.t) return '';
+  const m = Math.round((Date.now() - new Date(d.t).getTime()) / 60000);
+  return m < 2 ? 'net bijgewerkt' : m < 60 ? 'bijgewerkt ' + m + ' min geleden'
+    : 'bijgewerkt ' + Math.round(m / 60) + ' uur geleden';
+}
+function leeftijdOud(d) {
+  return d.t ? (Date.now() - new Date(d.t).getTime()) / 60000 > 25 : true;
+}
+
+// ---------- vol om ----------
+// laadt de auto: nu + wat er nog in moet / laadvermogen.
+// aangesloten maar wacht: bij laadmodus prijs de 16 goedkoopste kwartieren tussen
+// 22:00 en 06:30 (flow Laden: start op prijs), bij vangnet vanaf 04:00.
+const AUTO = { kwh: 64.8, kw: 10.8, prijsKwartieren: 16 };
+function volOm(d) {
+  const niro = Number(d.niro), doel = Number(d.laaddoel) || 100;
+  if (isNaN(niro) || niro >= doel) return null;
+  const nodig = (doel - niro) / 100 * AUTO.kwh;
+  const alV = d.alfen && d.alfen.vandaag && d.alfen.vandaag.laadt ? d.alfen.vandaag : null;
+  if (alV) return alV.vol ? { t: null, tekst: (alV.doel || doel) + '% om ' + alV.vol, laadt: true } : null;
+  if (d.lader === 'Laden') {
+    const kw = d.autoW > 1000 ? d.autoW / 1000 : AUTO.kw;
+    return { t: Date.now() + nodig / kw * 3600000, tekst: doel + '% om ca. ' + xUur(Date.now() + nodig / kw * 3600000), laadt: true };
+  }
+  if (!d.lader || /niet aangesloten|onbekend/i.test(d.lader)) return null;
+  const perK = AUTO.kw * 0.25;
+  if (d.laadmodus === 'vangnet') {
+    const s = new Date(); s.setHours(4, 0, 0, 0);
+    if (s.getTime() < Date.now()) s.setDate(s.getDate() + 1);
+    const t = s.getTime() + nodig / AUTO.kw * 3600000;
+    return { t, tekst: 'verwacht ' + doel + '% om ca. ' + xUur(t) + ' (vangnet)' };
+  }
+  if (d.laadmodus !== 'prijs') return null;
+  const c = d.x && d.x.curve;
+  if (!c || !c.p) return null;
+  const t0 = new Date(c.t0).getTime();
+  // eerstvolgende venster 22:00-06:30
+  const v = new Date(); v.setHours(22, 0, 0, 0);
+  if (new Date().getHours() < 7) v.setDate(v.getDate() - 1);
+  const van = v.getTime(), tot = van + 8.5 * 3600000;
+  const kw = c.p.map((p, i) => ({ t: t0 + c.ms[i] * 60000, p }))
+    .filter(q => q.t >= van && q.t < tot && q.t + 15 * 60000 > Date.now());
+  if (!kw.length) return null;
+  const gekozen = kw.sort((a, b) => a.p - b.p).slice(0, AUTO.prijsKwartieren).sort((a, b) => a.t - b.t);
+  let nog = nodig;
+  for (const q of gekozen) {
+    nog -= perK;
+    if (nog <= 0) return { t: q.t + 15 * 60000, tekst: 'verwacht ' + doel + '% om ca. ' + xUur(q.t + 15 * 60000) + ' (op prijs)' };
+  }
+  const pct = Math.round(niro + (nodig - nog) / AUTO.kwh * 100);
+  return { t: null, tekst: 'verwacht ca. ' + pct + '% om ' + xUur(gekozen[gekozen.length - 1].t + 15 * 60000) + ' (op prijs)' };
+}
+
+// ---------- nachtstand (Nest Hub) ----------
+function isNacht() {
+  const p = new URLSearchParams(location.hash.slice(1)), q = new URLSearchParams(location.search);
+  if ((p.get('nacht') || q.get('nacht')) === 'aan') return true;
+  const u = Number(new Date().toLocaleString('nl-NL', { hour: 'numeric', hour12: false, timeZone: 'Europe/Amsterdam' }));
+  return u >= 23 || u < 6;
 }

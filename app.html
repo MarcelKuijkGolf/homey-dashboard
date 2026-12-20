@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <!-- 25-10-2026 MK energie app voor mobiel, zelfde gegevens als het Nest dashboard -->
+<!-- 20-12-2026 MK extra.js ook: rode balk, leeftijd rood als oud, Alfen compact, vol om -->
 <!-- 20-12-2026 MK extra.js: energiestromen en fase (Nu), prijscurve (Plan), winstreeks (Geld), systeem (Huis); uit te zetten met &uit=... -->
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#0b0e22">
@@ -124,7 +125,15 @@ main{min-width:0}
 .vloei{animation:vloei 1.5s linear infinite}
 #stromenGrafiek{height:240px}
 #faseGrafiek{height:170px}
-.alarmkaart.waarsch{background:rgba(255,154,74,.15);border-color:rgba(255,154,74,.6)}
+#leeftijd.oud{color:var(--leeg);font-weight:700}
+/* 20-12-2026 MK Alfen compact (extra.js): drie kleine vakjes naast elkaar, zonder extra regels */
+.alfen-klein .alfenkaarten{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.alfen-klein .alfenkaarten .stat{padding:10px 12px;gap:2px}
+.alfen-klein .alfenkaarten .k{font-size:.62rem}
+.alfen-klein .alfenkaarten .v{font-size:1.15rem}
+.alfen-klein .alfenkaarten .s{font-size:.72rem}
+.alfen-klein .alfenkaarten .s+.s{display:none}
+.alfen-klein [data-view="geld"] .alfenPaneel{display:none}
 .legenda-m{display:flex;gap:14px;margin-top:4px}
 .legenda-m i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
 .legenda{display:flex;flex-wrap:wrap;gap:12px;font-size:.78rem;color:var(--muted)}
@@ -410,7 +419,7 @@ main{min-width:0}
         <div class="paneel-kop"><h2 id="maandTitel">Per maand</h2><span class="muted small">+ winst, - kosten</span></div>
         <svg class="grafiek" id="maandGrafiek" preserveAspectRatio="none"></svg>
       </div>
-      <div class="paneel">
+      <div class="paneel alfenPaneel">
         <div class="paneel-kop"><h2>Laden bij Alfen</h2><span class="muted small">bespaard: € 0,23 per kWh</span></div>
         <div class="geld alfenkaarten"></div>
       </div>
@@ -470,10 +479,10 @@ main{min-width:0}
   <a href="#huis" data-nav="huis"><span class="ico"><svg><use href="#i-huis"/></svg></span>Huis</a>
 </nav>
 
-<script src="extra.js?v=2026-12-20-02"></script>
+<script src="extra.js?v=2026-12-20-04"></script>
 <script>
 // 25-10-2026 MK versie, ophogen bij elke wijziging
-const VERSIE = '2026-12-20-a2';
+const VERSIE = '2026-12-20-a3';
 const VAR_NAAM = 'Dashboard data';
 const VAR_REIS = 'Reis vol';   // ja/nee, zet de flows Vol laden voor reis en Reis klaar
 const VERVERS_MS = 60000;
@@ -911,6 +920,14 @@ function tekenExtra(d) {
     const wt = d.vanNet ? null : extraWaarschuwing(d);
     $('waarsch').textContent = wt || '';
     $('waarsch').hidden = !wt;
+  }
+  $('leeftijd').classList.toggle('oud', heeftExtra('leeftijd', 'leeftijdOud') && !demoModus && !!koppeling && leeftijdOud(d));
+  document.body.classList.toggle('alfen-klein', heeftExtra('alfen', 'volOm'));
+  if (heeftExtra('volom', 'volOm')) {
+    const vo = volOm(d);
+    const doel = Number(d.laaddoel) || null;
+    $('niroKortDoel').textContent = vo ? (vo.laadt ? vo.tekst : vo.tekst.replace(/ \((op prijs|vangnet)\)/, '')) : doel ? 'doel ' + doel + '%' : '';
+    if (vo && !vo.laadt) { $('laadVerwachtRij').hidden = false; $('laadVerwacht').textContent = vo.tekst.replace(/^verwacht /, ''); }
   }
 }
 

@@ -20,6 +20,7 @@
 <!-- 28-10-2026 MK derde grafiek: laden bij Alfen per dag -->
 <!-- 28-10-2026 MK Kleine hal naast Boven -->
 <!-- 29-10-2026 MK hartslag naar Homey: dashboard meldt dat het in beeld staat -->
+<!-- 20-12-2026 MK extra.js ook: leeftijd gegevens, rode balk, Alfen-scherm alleen deze maand, vol om, nachtstand 23-06 -->
 <!-- 20-12-2026 MK extra.js: energiestromen, fasebelasting, winstreeks, prijscurve, systeem (uit te zetten met &uit=...) --><style>
   :root {
     --bg: #0d1117;
@@ -330,7 +331,26 @@
     font-size: 22px; text-align: center; padding: 10px;
     display: none; }
   /* 20-12-2026 MK waarschuwing uit extra.js (fasepauze, systeemfout) */
-  .alarm.waarsch { background: var(--kopen); }
+  .alarm.waarsch { background: var(--leeg); }
+  #leeftijdPil { font-size: 15px; }
+  #leeftijdPil.oud { color: var(--leeg); font-weight: 700; }
+  /* 20-12-2026 MK nachtstand (extra.js, 23:00-06:00): donker en gedimd */
+  html.nacht {
+    --bg: #07090d; --tile: #10141b; --tile2: #151a22; --line: #222a35;
+    --text: #9aa4b1; --muted: #5d6673;
+  }
+  html:has(body.nacht), body.nacht { background: #05070a; }
+  body.nacht .app { filter: brightness(.6) saturate(.7); }
+  body.nacht .tile, body.nacht .mini {
+    background: #10141b !important; border-color: #1b212b !important;
+    box-shadow: none !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
+  }
+  body.nacht .mini::before { display: none; }
+  body.nacht .ring svg > circle:first-child { stroke: #1b212b; }
+  body.nacht .grafiek line[stroke="#fff"] { stroke: #9aa4b1; }
+  body.nacht .grafiek text[fill="#fff"] { fill: #9aa4b1; }
+  body.nacht .label:first-child { background: rgba(255,255,255,.06); }
+  body.nacht img { opacity: .55; }
   .melding { position: fixed; bottom: 6px; right: 14px;
     font-size: 12px; color: var(--muted); }
 
@@ -364,6 +384,7 @@
     <div class="topr">
       <span>Buiten <b id="temp">-</b></span>
       <span>Stroom nu <b id="prijs">-</b></span>
+      <span id="leeftijdPil" hidden></span>
       <span id="sysPil" hidden>Systeem <b id="sysStip">&#9679;</b></span>
     </div>
   </div>
@@ -488,7 +509,7 @@
 <div class="melding" id="melding"></div>
 <div class="alarm waarsch" id="waarsch"></div>
 
-<script src="extra.js?v=2026-12-20-02"></script>
+<script src="extra.js?v=2026-12-20-04"></script>
 <script>
 // 25-10-2026 MK telefoon naar de app, Nest Hub (600 px of meer) blijft hier
 // met ?nest=1 in de link blijft ook een telefoon op het dashboard
@@ -510,7 +531,7 @@ if (H && H.includes(':')) {
 const VAR_NAAM = P.get('var') || Q.get('var') || 'Dashboard data';
 const VERVERS_MS = 60000;
 // bij elke wijziging ophogen, dan laadt de Nest Hub de nieuwe versie
-const VERSIE = '2026-12-20-03';
+const VERSIE = '2026-12-20-04';
 const WISSEL_MS = 15000;
 
 // 09-11-2026 MK Z = eigen zon: batterij laadt met zelf opgewekte stroom
@@ -659,6 +680,10 @@ function toonWeer(w) {
 }
 
 function teken(d) {
+  // 20-12-2026 MK nachtstand (extra.js) eerst, zodat alle kleuren hieronder de nachtkleuren zijn
+  const nacht = heeftExtra('nacht', 'isNacht') && isNacht();
+  document.documentElement.classList.toggle('nacht', nacht);
+  document.body.classList.toggle('nacht', nacht);
   // batterij
   const soc = Math.round(d.soc || 0);
   $('soc').textContent = soc + '%';
@@ -835,6 +860,19 @@ function teken(d) {
     const wt = d.vanNet ? null : extraWaarschuwing(d);
     $('waarsch').textContent = wt || '';
     $('waarsch').style.display = wt ? 'block' : 'none';
+  }
+  if (heeftExtra('leeftijd', 'leeftijdTekst')) {
+    $('leeftijdPil').hidden = !HOMEY;
+    $('leeftijdPil').textContent = leeftijdTekst(d);
+    $('leeftijdPil').classList.toggle('oud', leeftijdOud(d));
+  } else $('leeftijdPil').hidden = true;
+  if (heeftExtra('volom', 'volOm')) {
+    const vo = volOm(d);
+    if (vo && !vo.laadt) {
+      $('autolaad').textContent = vo.tekst.charAt(0).toUpperCase() + vo.tekst.slice(1);
+      $('autolaad').style.display = 'block';
+      $('autolaad').style.color = css('--muted');
+    } else { $('autolaad').style.display = ''; $('autolaad').style.color = ''; }
   }
   if (heeftExtra('systeem', 'systeemErnst') && d.x && d.x.systeem) {
     const e = systeemErnst(d);
@@ -1070,7 +1108,7 @@ function kleurenExtra() {
   for (const k of Object.keys(KLEUR)) m[k] = css(KLEUR[k]);
   return { zon: css('--zon'), kopen: css('--kopen'), verkopen: css('--verkopen'),
     vast: css('--vast'), laden: css('--laden'), warm: css('--warm'), leeg: css('--leeg'),
-    lijn: css('--line'), vlak: '#fffaf2', tekst: css('--text'), muted: css('--muted'), modus: m };
+    lijn: css('--line'), vlak: document.body.classList.contains('nacht') ? '#10141b' : '#fffaf2', tekst: css('--text'), muted: css('--muted'), modus: m };
 }
 function schermenLijst() {
   const x = (laatste && laatste.x) || {};
@@ -1079,7 +1117,9 @@ function schermenLijst() {
   if (heeftExtra('fase', 'fase') && x.fase) l.push(5);
   if (heeftExtra('winst', 'winst') && x.winst) l.push(6);
   l.push(1);
-  if (laatste && laatste.alfen && laatste.alfen.jaar && laatste.alfen.jaar.kwh > 0) l.push(2);
+  // 20-12-2026 MK met extra.js (alfen) alleen als er deze maand bij Alfen geladen is
+  const alP = heeftExtra('alfen', 'volOm') ? 'maand' : 'jaar';
+  if (laatste && laatste.alfen && laatste.alfen[alP] && laatste.alfen[alP].kwh > 0) l.push(2);
   if (laatste && laatste.zonDagen && laatste.zonDagen.length) l.push(3);
   if (heeftExtra('systeem', 'systeem') && x.systeem) l.push(7);
   return l;
