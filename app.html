@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <!-- 25-10-2026 MK energie app voor mobiel, zelfde gegevens als het Nest dashboard -->
-<!-- 20-12-2026 MK paneel energiestromen nu op Nu -->
+<!-- 20-12-2026 MK extra.js: energiestromen en fase (Nu), prijscurve (Plan), winstreeks (Geld), systeem (Huis); uit te zetten met &uit=... -->
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#0b0e22">
 <link rel="apple-touch-icon" href="icon-180.png">
@@ -123,6 +123,8 @@ main{min-width:0}
 @keyframes vloei{to{stroke-dashoffset:-32}}
 .vloei{animation:vloei 1.5s linear infinite}
 #stromenGrafiek{height:240px}
+#faseGrafiek{height:170px}
+.alarmkaart.waarsch{background:rgba(255,154,74,.15);border-color:rgba(255,154,74,.6)}
 .legenda-m{display:flex;gap:14px;margin-top:4px}
 .legenda-m i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
 .legenda{display:flex;flex-wrap:wrap;gap:12px;font-size:.78rem;color:var(--muted)}
@@ -272,6 +274,7 @@ main{min-width:0}
         <div class="ververs"><span id="leeftijd"></span><button class="vknop" aria-label="Verversen"><svg><use href="#i-ververs"/></svg></button></div>
       </div>
       <div class="alarmkaart" id="alarm" hidden>Thuisbatterij heeft geen net. Kijk in de meterkast bij groep Thuisbatterij.</div>
+      <div class="alarmkaart waarsch" id="waarsch" hidden></div>
       <a class="weeralarm" id="weerAlarm" href="#huis" hidden><i></i><span id="weerAlarmT"></span></a>
       <div class="hero">
         <div class="ringrij">
@@ -300,9 +303,13 @@ main{min-width:0}
         <div class="stat"><span class="k">Stroom nu</span><span class="v" id="prijs">-</span><span class="s" id="prijsS">per kWh</span></div>
         <a class="stat" href="#geld"><span class="k" id="dagK">Vandaag</span><span class="v" id="dag">-</span><span class="s" id="dagS"></span></a>
       </div>
-      <div class="paneel">
+      <div class="paneel" id="stromenPaneel" hidden>
         <div class="paneel-kop"><h2>Energiestromen nu</h2><span class="muted small" id="stromenT"></span></div>
         <svg class="grafiek" id="stromenGrafiek" preserveAspectRatio="none"></svg>
+      </div>
+      <div class="paneel" id="fasePaneel" hidden>
+        <div class="paneel-kop"><h2>Fasebelasting</h2><span class="muted small" id="faseT"></span></div>
+        <svg class="grafiek" id="faseGrafiek" preserveAspectRatio="none"></svg>
       </div>
       <div class="duo">
         <div class="paneel">
@@ -335,6 +342,11 @@ main{min-width:0}
     <!-- PLAN -->
     <section class="view" data-view="plan" hidden>
       <div class="vkop"><div><div class="eyebrow">Batterijplan</div><h1>Plan en prijzen</h1><p id="planSub"></p></div></div>
+      <div class="paneel" id="curvePaneel" hidden>
+        <div class="paneel-kop"><h2>Prijs vandaag en morgen</h2><span class="muted small" id="curveT"></span></div>
+        <svg class="grafiek" id="curveGrafiek" preserveAspectRatio="none"></svg>
+        <div class="legenda" id="curveLegenda"></div>
+      </div>
       <div class="paneel">
         <div class="paneel-kop"><h2>Stroomprijs per uur</h2><span class="muted small" id="gemPrijs"></span></div>
         <svg class="grafiek" id="prijsGrafiek" preserveAspectRatio="none"></svg>
@@ -390,6 +402,10 @@ main{min-width:0}
         <div class="stat"><span class="k" id="gMaandK">Deze maand</span><span class="v" id="gMaand">-</span><span class="s" id="gMaandS"></span><span class="s" id="gMaandK2"></span></div>
         <div class="stat"><span class="k" id="gJaarK">Dit jaar</span><span class="v" id="gJaar">-</span><span class="s">verkopen min kopen, hele jaar</span></div>
       </div>
+      <div class="paneel" id="winstPaneel" hidden>
+        <div class="paneel-kop"><h2>Winstreeks</h2><span class="muted small" id="winstT"></span></div>
+        <svg class="grafiek" id="winstGrafiek" preserveAspectRatio="none"></svg>
+      </div>
       <div class="paneel">
         <div class="paneel-kop"><h2 id="maandTitel">Per maand</h2><span class="muted small">+ winst, - kosten</span></div>
         <svg class="grafiek" id="maandGrafiek" preserveAspectRatio="none"></svg>
@@ -426,6 +442,10 @@ main{min-width:0}
           <b id="mContNaam">-</b>
         </div>
       </div>
+      <div class="paneel" id="sysPaneel" hidden>
+        <div class="paneel-kop"><h2>Systeemgezondheid</h2><span class="muted small" id="sysT"></span></div>
+        <div class="rijen" id="sysRijen"></div>
+      </div>
       <div class="paneel">
         <h2>Systeem</h2>
         <div class="rijen">
@@ -450,9 +470,10 @@ main{min-width:0}
   <a href="#huis" data-nav="huis"><span class="ico"><svg><use href="#i-huis"/></svg></span>Huis</a>
 </nav>
 
+<script src="extra.js?v=2026-12-20-02"></script>
 <script>
 // 25-10-2026 MK versie, ophogen bij elke wijziging
-const VERSIE = '2026-12-20-a1';
+const VERSIE = '2026-12-20-a2';
 const VAR_NAAM = 'Dashboard data';
 const VAR_REIS = 'Reis vol';   // ja/nee, zet de flows Vol laden voor reis en Reis klaar
 const VERVERS_MS = 60000;
@@ -527,7 +548,7 @@ function demo() {
     prijs: 0.16, temp: 10.4, niro: 48, weer: { bijgewerkt: new Date().toISOString(), waarschuwing: { kleur: 'geel', fenomeen: 'mist', titel: 'Plaatselijk dichte mist met zicht onder 200 meter', geldig: 'tot 10:00', advies: 'Rijd langzamer en houd meer afstand. Houd rekening met vertraging onderweg.' } }, dag: { kopen: 2.12, verkopen: 1.48, kwhIn: 12.4, kwhUit: 5.1, saldo: -0.64 },
     maand: { kopen: 31.2, verkopen: 22.4, kwhIn: 180, kwhUit: 90, saldo: -8.8 }, jaar,
     jaarNu: String(new Date().getFullYear()), jaarSaldo: 115, lader: 'Laden', niroStatus: { rijdt: false, plek: 'bij Alfen', tekst: 'Geparkeerd bij Alfen' }, laadmodus: 'prijs', laaddoel: 100,
-    autoW: 10800, alfen: { vandaag: { kwh: 15.8, bespaard: 3.63, betaald: 0, van: 47, tot: 69, laadt: true, kw: 9.4, vol: '09:55', doel: 80 }, maand: { kwh: 86.4, bespaard: 19.87, betaald: 0, dagen: 6 }, jaar: { kwh: 86.4, bespaard: 19.87, betaald: 0, dagen: 6 } }, later: false, vanNet: false, woon: { t: 20.5, doel: 21, modus: 'verwarmen' }, woonkamer: { t: 21.2, naam: 'Hue motion sensor in de kast', bron: 'sensor' }, boven: 18.9, kleineHal: 12.6, zonDagen: [{ d: '09-11', v: 17.5, e: 5.1 }, { d: '10-11', v: 17.6, e: 6.9 }, { d: '11-11', v: 8, e: 2.6 }, { d: '12-11', v: 13.2, e: 11.3 }, { d: '13-11', v: 15.4, e: 7.7, vandaag: true }], besparingDagen: [{ d: '09-11', eur: 0.42 }, { d: '10-11', eur: 0.11 }, { d: '11-11', eur: -0.09 }, { d: '12-11', eur: 0.73 }, { d: '13-11', eur: 0.35, vandaag: true }], plan };
+    autoW: 10800, alfen: { vandaag: { kwh: 15.8, bespaard: 3.63, betaald: 0, van: 47, tot: 69, laadt: true, kw: 9.4, vol: '09:55', doel: 80 }, maand: { kwh: 86.4, bespaard: 19.87, betaald: 0, dagen: 6 }, jaar: { kwh: 86.4, bespaard: 19.87, betaald: 0, dagen: 6 } }, later: false, vanNet: false, x: typeof extraDemo === 'function' ? extraDemo() : undefined, woon: { t: 20.5, doel: 21, modus: 'verwarmen' }, woonkamer: { t: 21.2, naam: 'Hue motion sensor in de kast', bron: 'sensor' }, boven: 18.9, kleineHal: 12.6, zonDagen: [{ d: '09-11', v: 17.5, e: 5.1 }, { d: '10-11', v: 17.6, e: 6.9 }, { d: '11-11', v: 8, e: 2.6 }, { d: '12-11', v: 13.2, e: 11.3 }, { d: '13-11', v: 15.4, e: 7.7, vandaag: true }], besparingDagen: [{ d: '09-11', eur: 0.42 }, { d: '10-11', eur: 0.11 }, { d: '11-11', eur: -0.09 }, { d: '12-11', eur: 0.73 }, { d: '13-11', eur: 0.35, vandaag: true }], plan };
 }
 async function haal() {
   if (demoModus || !koppeling) return demo();
@@ -840,94 +861,57 @@ function tekenGrafieken() {
   if (!$('prijsGrafiek').closest('[hidden]')) prijsGrafiek(d.plan || []);
   if (!$('maandGrafiek').closest('[hidden]')) maandGrafiek(d.jaar || []);
   if (!$('zonGrafiek').closest('[hidden]')) zonGrafiek(d.zonDagen || []);
-  // 20-12-2026 MK energiestromen
-  if (!$('stromenGrafiek').closest('[hidden]')) {
-    $('stromenT').textContent = d.t ? 'stand ' + new Date(d.t).toLocaleTimeString('nl-NL',
-      { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Amsterdam' }) : '';
-    stromen($('stromenGrafiek'), d, { zon: css('--zon'), kopen: css('--kopen'),
-      verkopen: css('--verkopen'), vast: css('--vast'), laden: css('--laden'),
-      warm: css('--warm'), lijn: css('--line2'), vlak: css('--paper2'),
-      tekst: css('--ink'), muted: css('--muted') });
-  }
+  tekenExtra(d);
   if (!$('besGrafiek').closest('[hidden]')) besGrafiek(d.besparingDagen || []);
   zonAfwijking(d.zonDagen || []);
 }
 
-// ---------- energiestromen: zon, net, batterij en auto rond het huis ----------
-// 20-12-2026 MK alles uit de bestaande Dashboard data (sW, bW, gW, autoW),
-// geen extra aanroepen naar GivEnergy of Kia. Huis = zon + batterij - net
-// (wat er binnenkomt min wat er uitgaat), min de auto als die thuis laadt.
-function stromen(svg, d, k) {
-  const [W, H] = maat(svg);
-  const num = v => (v == null || isNaN(v)) ? null : Number(v);
-  if (num(d.sW) == null && num(d.bW) == null && num(d.gW) == null) {
-    svg.innerHTML = '<text x="' + W / 2 + '" y="' + H / 2 + '" fill="' + k.muted
-      + '" font-size="16" text-anchor="middle">Nog geen vermogens bekend</text>';
-    return;
+// ---------- extra onderdelen uit extra.js (20-12-2026 MK) ----------
+// Zonder extra.js, of met &uit=..., blijven de panelen verborgen.
+const heeftExtra = (naam, fn) => typeof EXTRA_AAN !== 'undefined' && EXTRA_AAN[naam]
+  && typeof window[fn] === 'function';
+function kleurenExtra() {
+  const m = {};
+  for (const k of Object.keys(KLEUR)) m[k] = css(KLEUR[k]);
+  return { zon: css('--zon'), kopen: css('--kopen'), verkopen: css('--verkopen'),
+    vast: css('--vast'), laden: css('--laden'), warm: css('--warm'), leeg: css('--leeg'),
+    lijn: css('--line2'), vlak: css('--paper2'), tekst: css('--ink'), muted: css('--muted'), modus: m };
+}
+function tekenExtra(d) {
+  const x = d.x || {};
+  const zichtbaar = (paneel, aan) => { $(paneel).hidden = !aan; return aan && !$(paneel).closest('[hidden]'); };
+  const k = kleurenExtra();
+  if (zichtbaar('stromenPaneel', heeftExtra('stromen', 'stromen'))) {
+    $('stromenT').textContent = d.t ? 'stand ' + new Date(d.t).toLocaleTimeString('nl-NL',
+      { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Amsterdam' }) : '';
+    stromen($('stromenGrafiek'), d, k);
   }
-  const z = Math.max(0, num(d.sW) || 0);
-  const b = num(d.bW) || 0; // + ontladen, - laden
-  const g = num(d.gW) || 0; // + verkopen, - kopen
-  const bijAlfen = !!(d.alfen && d.alfen.vandaag && d.alfen.vandaag.laadt);
-  const totaal = Math.max(0, z + b - g); // huis en auto samen
-  const a = (!bijAlfen && d.lader === 'Laden')
-    ? Math.min(totaal, Math.max(0, num(d.autoW) || 0)) : 0;
-  const huis = Math.max(0, totaal - a);
-  const MIN = 50; // onder 50 W geen stroom tekenen
-  const smal = W < 520;
-  const nw = smal ? Math.max(92, W * 0.27) : Math.min(180, W * 0.2);
-  const nh = smal ? 50 : 56;
-  const cx = W / 2, cy = H / 2;
-  const xL = Math.max(4 + nw / 2, cx - 340), xR = W - xL;
-  const yT = 6 + nh / 2, yB = H - 6 - nh / 2;
-  const fsW = smal ? 16 : 21, fsL = smal ? 11 : 13;
-  const pct = v => (v == null ? '' : ' ' + Math.round(v) + '%');
-
-  // van -> naar, w = watt, kleur
-  const lijnen = [
-    { x: xL, y: yT, w: z, naarHuis: true, kl: k.zon },
-    { x: xL, y: yB, w: Math.abs(g), naarHuis: g < 0, kl: g < 0 ? k.kopen : k.verkopen },
-    { x: xR, y: yT, w: Math.abs(b), naarHuis: b > 0, kl: b > 0 ? k.vast : k.laden },
-    { x: xR, y: yB, w: a, naarHuis: false, kl: k.warm },
-  ];
-  let s = '';
-  lijnen.forEach(l => {
-    const mx = (l.x + cx) / 2;
-    const heen = 'M' + l.x + ' ' + l.y + ' C' + mx + ' ' + l.y + ' ' + mx + ' ' + cy + ' ' + cx + ' ' + cy;
-    const terug = 'M' + cx + ' ' + cy + ' C' + mx + ' ' + cy + ' ' + mx + ' ' + l.y + ' ' + l.x + ' ' + l.y;
-    s += '<path d="' + heen + '" fill="none" stroke="' + k.lijn + '" stroke-width="3" stroke-linecap="round"/>';
-    if (l.w < MIN) return;
-    const dik = 3 + 6 * Math.min(1, l.w / 10000);
-    const tijd = (2.2 - 1.5 * Math.min(1, l.w / 10000)).toFixed(2);
-    s += '<path class="vloei" d="' + (l.naarHuis ? heen : terug) + '" fill="none" stroke="' + l.kl
-      + '" stroke-width="' + dik.toFixed(1) + '" stroke-linecap="round" stroke-dasharray="2 14"'
-      + ' style="animation-duration:' + tijd + 's"/>';
-  });
-
-  const knoop = (x, y, w, h, label, waarde, kleur, sub) => {
-    let t = '<rect x="' + (x - w / 2) + '" y="' + (y - h / 2) + '" width="' + w + '" height="' + h
-      + '" rx="14" fill="' + k.vlak + '" stroke="' + (kleur || k.lijn) + '" stroke-width="' + (kleur ? 2 : 1) + '"/>';
-    const yl = sub ? y - h / 2 + fsL + 4 : y - fsW / 2 + 2;
-    t += '<text x="' + x + '" y="' + yl + '" fill="' + k.muted + '" font-size="' + fsL
-      + '" text-anchor="middle">' + label + '</text>';
-    t += '<text x="' + x + '" y="' + (yl + fsW + 2) + '" fill="' + k.tekst + '" font-size="' + fsW
-      + '" font-weight="700" text-anchor="middle">' + waarde + '</text>';
-    if (sub) t += '<text x="' + x + '" y="' + (y + h / 2 - 6) + '" fill="' + k.muted + '" font-size="'
-      + fsL + '" text-anchor="middle">' + sub + '</text>';
-    return t;
-  };
-  s += knoop(xL, yT, nw, nh, 'Zon', kw(z), z >= MIN ? k.zon : null);
-  s += knoop(xL, yB, nw, nh, g < -MIN ? 'Net · kopen' : g > MIN ? 'Net · verkopen' : 'Net',
-    kw(g), g < -MIN ? k.kopen : g > MIN ? k.verkopen : null);
-  s += knoop(xR, yT, nw, nh, (b > MIN ? 'Batterij · levert' : b < -MIN ? 'Batterij · laadt' : 'Batterij')
-    + (smal ? '' : pct(num(d.soc))), kw(b), b > MIN ? k.vast : b < -MIN ? k.laden : null);
-  s += knoop(xR, yB, nw, nh, 'Niro' + (smal ? '' : pct(num(d.niro))),
-    bijAlfen ? 'bij Alfen' : a >= MIN ? kw(a) : 'laadt niet', a >= MIN ? k.warm : null);
-  // deel van huis en auto dat niet van het net komt (net naar de batterij telt niet mee)
-  const eigen = totaal > MIN ? Math.round(100 * (1 - Math.min(totaal, Math.max(0, -g)) / totaal)) : null;
-  s += knoop(cx, cy, nw, nh + 18, 'Huis', kw(huis), k.tekst,
-    eigen == null ? '' : eigen + (smal ? '% eigen' : '% eigen stroom'));
-  svg.innerHTML = s;
+  if (zichtbaar('fasePaneel', heeftExtra('fase', 'fase') && !!x.fase)) {
+    $('faseT').textContent = faseTekst(d);
+    fase($('faseGrafiek'), d, k);
+  }
+  if (zichtbaar('curvePaneel', heeftExtra('curve', 'curve') && !!x.curve)) {
+    $('curveT').textContent = curveTekst(d);
+    $('curveLegenda').innerHTML = ['L', 'V', 'E', 'Z', 'H', 'X'].map(m =>
+      '<span><i style="background:var(' + KLEUR[m] + ')"></i>' + NAAM[m].toLowerCase() + '</span>').join('');
+    curve($('curveGrafiek'), d, k);
+  }
+  if (zichtbaar('winstPaneel', heeftExtra('winst', 'winst') && !!x.winst)) {
+    $('winstT').textContent = winstTekst(d);
+    winst($('winstGrafiek'), d, k);
+  }
+  const rijen = heeftExtra('systeem', 'systeemRijen') ? systeemRijen(d) : null;
+  if (zichtbaar('sysPaneel', !!rijen)) {
+    $('sysT').textContent = systeemTekst(d);
+    const kl = ['var(--verkopen)', 'var(--vast)', 'var(--leeg)'];
+    $('sysRijen').innerHTML = rijen.map(r => '<div class="rij"><span><i style="display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:8px;background:'
+      + kl[r.e] + '"></i>' + esc(r.n) + '</span><b' + (r.e ? ' style="color:' + kl[r.e] + '"' : '') + '>' + esc(r.t) + '</b></div>').join('');
+  }
+  if (typeof extraWaarschuwing === 'function') {
+    const wt = d.vanNet ? null : extraWaarschuwing(d);
+    $('waarsch').textContent = wt || '';
+    $('waarsch').hidden = !wt;
+  }
 }
 
 // 15-11-2026 MK afwijking per dag: hoeveel de verwachting ernaast zat (niet de lopende dag)
@@ -1093,6 +1077,10 @@ async function ververs() {
   document.querySelectorAll('.vknop').forEach(b => b.classList.add('draait'));
   try {
     laatste = await haal();
+    // 20-12-2026 MK fasestroom live van de Pulse, als de sleutel dat mag
+    if (koppeling && !demoModus && heeftExtra('fase', 'faseLive') && laatste.x && laatste.x.fase) {
+      await faseLive(koppeling.homey, koppeling.key, laatste.x.fase.id);
+    }
     teken(laatste);
     if (vorigT && vorigT === laatste.t) {
       $('leeftijd').textContent = 'geen nieuwe gegevens';

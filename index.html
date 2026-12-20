@@ -20,7 +20,7 @@
 <!-- 28-10-2026 MK derde grafiek: laden bij Alfen per dag -->
 <!-- 28-10-2026 MK Kleine hal naast Boven -->
 <!-- 29-10-2026 MK hartslag naar Homey: dashboard meldt dat het in beeld staat -->
-<!-- 20-12-2026 MK grafiek 5: energiestromen nu (zon, net, batterij, huis, auto) --><style>
+<!-- 20-12-2026 MK extra.js: energiestromen, fasebelasting, winstreeks, prijscurve, systeem (uit te zetten met &uit=...) --><style>
   :root {
     --bg: #0d1117;
     --tile: #161b22;
@@ -326,6 +326,8 @@
     background: var(--leeg); color: #fff; font-weight: 700;
     font-size: 22px; text-align: center; padding: 10px;
     display: none; }
+  /* 20-12-2026 MK waarschuwing uit extra.js (fasepauze, systeemfout) */
+  .alarm.waarsch { background: var(--kopen); }
   .melding { position: fixed; bottom: 6px; right: 14px;
     font-size: 12px; color: var(--muted); }
 
@@ -359,6 +361,7 @@
     <div class="topr">
       <span>Buiten <b id="temp">-</b></span>
       <span>Stroom nu <b id="prijs">-</b></span>
+      <span id="sysPil" hidden>Systeem <b id="sysStip">&#9679;</b></span>
     </div>
   </div>
 
@@ -466,18 +469,23 @@
     <div class="chartkop">
       <div class="label" id="charttitel">Stroomprijs en batterijplan</div>
       <div class="legenda" id="legenda"></div>
-      <div class="stip"><i id="stip0" class="aan"></i><i id="stip1"></i><i id="stip2"></i><i id="stip3"></i><i id="stip4"></i></div>
+      <div class="stip"><i id="stip0" class="aan"></i><i id="stip1"></i><i id="stip2"></i><i id="stip3"></i><i id="stip4"></i><i id="stip5"></i><i id="stip6"></i><i id="stip7"></i></div>
     </div>
     <svg id="g0" class="grafiek aan" preserveAspectRatio="none"></svg>
     <svg id="g1" class="grafiek" preserveAspectRatio="none"></svg>
     <svg id="g2" class="grafiek" preserveAspectRatio="none"></svg>
     <svg id="g3" class="grafiek" preserveAspectRatio="none"></svg>
     <svg id="g4" class="grafiek" preserveAspectRatio="none"></svg>
+    <svg id="g5" class="grafiek" preserveAspectRatio="none"></svg>
+    <svg id="g6" class="grafiek" preserveAspectRatio="none"></svg>
+    <svg id="g7" class="grafiek" preserveAspectRatio="none"></svg>
   </div>
 </div>
 <div class="alarm" id="alarm">Thuisbatterij heeft geen net. Kijk in de meterkast.</div>
 <div class="melding" id="melding"></div>
+<div class="alarm waarsch" id="waarsch"></div>
 
+<script src="extra.js?v=2026-12-20-02"></script>
 <script>
 // 25-10-2026 MK telefoon naar de app, Nest Hub (600 px of meer) blijft hier
 // met ?nest=1 in de link blijft ook een telefoon op het dashboard
@@ -499,7 +507,7 @@ if (H && H.includes(':')) {
 const VAR_NAAM = P.get('var') || Q.get('var') || 'Dashboard data';
 const VERVERS_MS = 60000;
 // bij elke wijziging ophogen, dan laadt de Nest Hub de nieuwe versie
-const VERSIE = '2026-12-20-01';
+const VERSIE = '2026-12-20-02';
 const WISSEL_MS = 15000;
 
 // 09-11-2026 MK Z = eigen zon: batterij laadt met zelf opgewekte stroom
@@ -564,6 +572,7 @@ function demo() {
         { d: 27, kwh: 17.0, eur: 3.91, g: true },
         { d: 28, kwh: 15.1, eur: 3.47, g: true }] },
     later: false,
+    x: typeof extraDemo === 'function' ? extraDemo() : undefined, // 20-12-2026 MK
     woon: { t: 20.5, doel: 21, modus: 'verwarmen' }, woonkamer: { t: 21.2, naam: 'Hue motion sensor in de kast', bron: 'sensor' }, boven: 18.9, kleineHal: 12.6, containers: [{ k: 'groen', d: '18-11' }, { k: 'blauw', d: '25-11' }], plan };
 }
 
@@ -818,6 +827,17 @@ function teken(d) {
   $('bovenlijn').style.display = d.boven == null && d.kleineHal == null
     ? 'none' : 'flex';
 
+  // 20-12-2026 MK waarschuwing en systeemstip uit extra.js
+  if (typeof extraWaarschuwing === 'function') {
+    const wt = d.vanNet ? null : extraWaarschuwing(d);
+    $('waarsch').textContent = wt || '';
+    $('waarsch').style.display = wt ? 'block' : 'none';
+  }
+  if (heeftExtra('systeem', 'systeemErnst') && d.x && d.x.systeem) {
+    const e = systeemErnst(d);
+    $('sysPil').hidden = false;
+    $('sysStip').style.color = css(['--verkopen', '--vast', '--leeg'][e] || '--muted');
+  } else $('sysPil').hidden = true;
   grafieken();
   const oud = (Date.now() - new Date(d.t).getTime()) / 60000;
   $('melding').textContent = HOMEY ? (oud > 10
@@ -1034,99 +1054,37 @@ function zonGrafiek(dagen) {
   svg.innerHTML = s;
 }
 
-// ---------- energiestromen: zon, net, batterij en auto rond het huis ----------
-// 20-12-2026 MK alles uit de bestaande Dashboard data (sW, bW, gW, autoW),
-// geen extra aanroepen naar GivEnergy of Kia. Huis = zon + batterij - net
-// (wat er binnenkomt min wat er uitgaat), min de auto als die thuis laadt.
-function stromen(svg, d, k) {
-  const [W, H] = maat(svg);
-  const num = v => (v == null || isNaN(v)) ? null : Number(v);
-  if (num(d.sW) == null && num(d.bW) == null && num(d.gW) == null) {
-    svg.innerHTML = '<text x="' + W / 2 + '" y="' + H / 2 + '" fill="' + k.muted
-      + '" font-size="16" text-anchor="middle">Nog geen vermogens bekend</text>';
-    return;
-  }
-  const z = Math.max(0, num(d.sW) || 0);
-  const b = num(d.bW) || 0; // + ontladen, - laden
-  const g = num(d.gW) || 0; // + verkopen, - kopen
-  const bijAlfen = !!(d.alfen && d.alfen.vandaag && d.alfen.vandaag.laadt);
-  const totaal = Math.max(0, z + b - g); // huis en auto samen
-  const a = (!bijAlfen && d.lader === 'Laden')
-    ? Math.min(totaal, Math.max(0, num(d.autoW) || 0)) : 0;
-  const huis = Math.max(0, totaal - a);
-  const MIN = 50; // onder 50 W geen stroom tekenen
-  const smal = W < 520;
-  const nw = smal ? Math.max(92, W * 0.27) : Math.min(180, W * 0.2);
-  const nh = smal ? 50 : 56;
-  const cx = W / 2, cy = H / 2;
-  const xL = Math.max(4 + nw / 2, cx - 340), xR = W - xL;
-  const yT = 6 + nh / 2, yB = H - 6 - nh / 2;
-  const fsW = smal ? 16 : 21, fsL = smal ? 11 : 13;
-  const pct = v => (v == null ? '' : ' ' + Math.round(v) + '%');
-
-  // van -> naar, w = watt, kleur
-  const lijnen = [
-    { x: xL, y: yT, w: z, naarHuis: true, kl: k.zon },
-    { x: xL, y: yB, w: Math.abs(g), naarHuis: g < 0, kl: g < 0 ? k.kopen : k.verkopen },
-    { x: xR, y: yT, w: Math.abs(b), naarHuis: b > 0, kl: b > 0 ? k.vast : k.laden },
-    { x: xR, y: yB, w: a, naarHuis: false, kl: k.warm },
-  ];
-  let s = '';
-  lijnen.forEach(l => {
-    const mx = (l.x + cx) / 2;
-    const heen = 'M' + l.x + ' ' + l.y + ' C' + mx + ' ' + l.y + ' ' + mx + ' ' + cy + ' ' + cx + ' ' + cy;
-    const terug = 'M' + cx + ' ' + cy + ' C' + mx + ' ' + cy + ' ' + mx + ' ' + l.y + ' ' + l.x + ' ' + l.y;
-    s += '<path d="' + heen + '" fill="none" stroke="' + k.lijn + '" stroke-width="3" stroke-linecap="round"/>';
-    if (l.w < MIN) return;
-    const dik = 3 + 6 * Math.min(1, l.w / 10000);
-    const tijd = (2.2 - 1.5 * Math.min(1, l.w / 10000)).toFixed(2);
-    s += '<path class="vloei" d="' + (l.naarHuis ? heen : terug) + '" fill="none" stroke="' + l.kl
-      + '" stroke-width="' + dik.toFixed(1) + '" stroke-linecap="round" stroke-dasharray="2 14"'
-      + ' style="animation-duration:' + tijd + 's"/>';
-  });
-
-  const knoop = (x, y, w, h, label, waarde, kleur, sub) => {
-    let t = '<rect x="' + (x - w / 2) + '" y="' + (y - h / 2) + '" width="' + w + '" height="' + h
-      + '" rx="14" fill="' + k.vlak + '" stroke="' + (kleur || k.lijn) + '" stroke-width="' + (kleur ? 2 : 1) + '"/>';
-    const yl = sub ? y - h / 2 + fsL + 4 : y - fsW / 2 + 2;
-    t += '<text x="' + x + '" y="' + yl + '" fill="' + k.muted + '" font-size="' + fsL
-      + '" text-anchor="middle">' + label + '</text>';
-    t += '<text x="' + x + '" y="' + (yl + fsW + 2) + '" fill="' + k.tekst + '" font-size="' + fsW
-      + '" font-weight="700" text-anchor="middle">' + waarde + '</text>';
-    if (sub) t += '<text x="' + x + '" y="' + (y + h / 2 - 6) + '" fill="' + k.muted + '" font-size="'
-      + fsL + '" text-anchor="middle">' + sub + '</text>';
-    return t;
-  };
-  s += knoop(xL, yT, nw, nh, 'Zon', kw(z), z >= MIN ? k.zon : null);
-  s += knoop(xL, yB, nw, nh, g < -MIN ? 'Net · kopen' : g > MIN ? 'Net · verkopen' : 'Net',
-    kw(g), g < -MIN ? k.kopen : g > MIN ? k.verkopen : null);
-  s += knoop(xR, yT, nw, nh, (b > MIN ? 'Batterij · levert' : b < -MIN ? 'Batterij · laadt' : 'Batterij')
-    + (smal ? '' : pct(num(d.soc))), kw(b), b > MIN ? k.vast : b < -MIN ? k.laden : null);
-  s += knoop(xR, yB, nw, nh, 'Niro' + (smal ? '' : pct(num(d.niro))),
-    bijAlfen ? 'bij Alfen' : a >= MIN ? kw(a) : 'laadt niet', a >= MIN ? k.warm : null);
-  // deel van huis en auto dat niet van het net komt (net naar de batterij telt niet mee)
-  const eigen = totaal > MIN ? Math.round(100 * (1 - Math.min(totaal, Math.max(0, -g)) / totaal)) : null;
-  s += knoop(cx, cy, nw, nh + 18, 'Huis', kw(huis), k.tekst,
-    eigen == null ? '' : eigen + (smal ? '% eigen' : '% eigen stroom'));
-  svg.innerHTML = s;
-}
-
 // ---------- wisselen tussen de grafieken ----------
 let scherm = 0;
 let laatste = null;
 // 28-10-2026 MK Alfen scherm alleen als er dit jaar bij Alfen geladen is
 // 13-11-2026 MK zonscherm alleen als het script zon per dag meestuurt
-// 20-12-2026 MK energiestromen (4) direct na het plan
+// 20-12-2026 MK extra schermen uit extra.js: 4 energiestromen, 5 fase, 6 winstreeks, 7 systeem
+const heeftExtra = (naam, fn) => typeof EXTRA_AAN !== 'undefined' && EXTRA_AAN[naam]
+  && typeof window[fn] === 'function';
+function kleurenExtra() {
+  const m = {};
+  for (const k of Object.keys(KLEUR)) m[k] = css(KLEUR[k]);
+  return { zon: css('--zon'), kopen: css('--kopen'), verkopen: css('--verkopen'),
+    vast: css('--vast'), laden: css('--laden'), warm: css('--warm'), leeg: css('--leeg'),
+    lijn: css('--line'), vlak: '#fffaf2', tekst: css('--text'), muted: css('--muted'), modus: m };
+}
 function schermenLijst() {
-  const l = [0, 4, 1];
+  const x = (laatste && laatste.x) || {};
+  const l = [0];
+  if (heeftExtra('stromen', 'stromen')) l.push(4);
+  if (heeftExtra('fase', 'fase') && x.fase) l.push(5);
+  if (heeftExtra('winst', 'winst') && x.winst) l.push(6);
+  l.push(1);
   if (laatste && laatste.alfen && laatste.alfen.jaar && laatste.alfen.jaar.kwh > 0) l.push(2);
   if (laatste && laatste.zonDagen && laatste.zonDagen.length) l.push(3);
+  if (heeftExtra('systeem', 'systeem') && x.systeem) l.push(7);
   return l;
 }
 const aantalSchermen = () => schermenLijst().length;
 function grafieken() {
   if (!schermenLijst().includes(scherm)) scherm = 0;
-  [0, 1, 2, 3, 4].forEach(k => {
+  [0, 1, 2, 3, 4, 5, 6, 7].forEach(k => {
     $('g' + k).classList.toggle('aan', scherm === k);
     $('stip' + k).classList.toggle('aan', scherm === k);
     $('stip' + k).style.display = schermenLijst().includes(k) ? '' : 'none';
@@ -1139,7 +1097,10 @@ function grafieken() {
       '<span><i style="background:var(' + KLEUR[k] + ')"></i>'
       + (k === 'X' ? 'kopen, batterij leeg' : NAAM[k].toLowerCase())
       + '</span>').join('');
-    prijsGrafiek(d.plan || []);
+    // 20-12-2026 MK prijscurve vandaag en morgen (extra.js), anders de oude grafiek
+    if (heeftExtra('curve', 'curve') && d.x && d.x.curve) {
+      curve($('g0'), d, kleurenExtra());
+    } else prijsGrafiek(d.plan || []);
   } else if (scherm === 1) {
     $('charttitel').textContent = 'Kosten en winst ' + (d.jaarNu || '');
     $('legenda').innerHTML = 'deze maand <b style="color:var('
@@ -1159,10 +1120,22 @@ function grafieken() {
     const t = d.t ? new Date(d.t).toLocaleTimeString('nl-NL',
       { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Amsterdam' }) : '-';
     $('legenda').innerHTML = '<span>stand ' + t + ', elke 10 min bijgewerkt</span>';
-    stromen($('g4'), d, { zon: css('--zon'), kopen: css('--kopen'),
-      verkopen: css('--verkopen'), vast: css('--vast'), laden: css('--laden'),
-      warm: css('--warm'), lijn: css('--line'), vlak: '#fffaf2',
-      tekst: css('--text'), muted: css('--muted') });
+    stromen($('g4'), d, kleurenExtra());
+  }
+  if (scherm === 5) {
+    $('charttitel').textContent = 'Fasebelasting meterkast';
+    $('legenda').innerHTML = '<span>' + esc(faseTekst(d)) + '</span>';
+    fase($('g5'), d, kleurenExtra());
+  }
+  if (scherm === 6) {
+    $('charttitel').textContent = 'Winst per dag';
+    $('legenda').innerHTML = '<span>' + esc(winstTekst(d)) + '</span>';
+    winst($('g6'), d, kleurenExtra());
+  }
+  if (scherm === 7) {
+    $('charttitel').textContent = 'Systeem';
+    $('legenda').innerHTML = '<span>' + esc(systeemTekst(d)) + '</span>';
+    systeem($('g7'), d, kleurenExtra());
   }
   if (scherm === 3) {
     $('charttitel').textContent = 'Zon per dag';
@@ -1186,6 +1159,10 @@ function grafieken() {
 async function ververs() {
   try {
     laatste = await haal();
+    // 20-12-2026 MK fasestroom live van de Pulse, als de sleutel dat mag
+    if (heeftExtra('fase', 'faseLive') && laatste.x && laatste.x.fase) {
+      await faseLive(HOMEY, KEY, laatste.x.fase.id);
+    }
     teken(laatste);
   } catch (e) {
     $('melding').textContent = 'Geen verbinding: ' + e.message;
