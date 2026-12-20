@@ -19,7 +19,8 @@
 <!-- 29-10-2026 MK foto thuisbatterij, modules kleuren mee met de lading -->
 <!-- 28-10-2026 MK derde grafiek: laden bij Alfen per dag -->
 <!-- 28-10-2026 MK Kleine hal naast Boven -->
-<!-- 29-10-2026 MK hartslag naar Homey: dashboard meldt dat het in beeld staat --><style>
+<!-- 29-10-2026 MK hartslag naar Homey: dashboard meldt dat het in beeld staat -->
+<!-- 20-12-2026 MK extra.js: energiestromen, fasebelasting, winstreeks, prijscurve, systeem (uit te zetten met &uit=...) --><style>
   :root {
     --bg: #0d1117;
     --tile: #161b22;
@@ -236,6 +237,12 @@
   .stip i.aan { background: var(--muted); }
   .grafiek { flex: 1; min-height: 0; width: 100%; display: none; }
   .grafiek.aan { display: block; }
+  /* 20-12-2026 MK swipen: geen tekstselectie of scrollen in de wisseltegels */
+  .tile.chart, .tile.klimaat { touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+  .stip i { cursor: pointer; }
+  /* 20-12-2026 MK bewegende stroom in de energiestromen */
+  @keyframes vloei { to { stroke-dashoffset: -32; } }
+  .vloei { animation: vloei 1.5s linear infinite; }
 
   /* liquid glass op de vlakke tegels: glans, dunne rand en lichte vervorming
      aan de bovenkant. Alleen CSS; de carrousels en grafieken blijven ongewijzigd. */
@@ -322,6 +329,8 @@
     background: var(--leeg); color: #fff; font-weight: 700;
     font-size: 22px; text-align: center; padding: 10px;
     display: none; }
+  /* 20-12-2026 MK waarschuwing uit extra.js (fasepauze, systeemfout) */
+  .alarm.waarsch { background: var(--kopen); }
   .melding { position: fixed; bottom: 6px; right: 14px;
     font-size: 12px; color: var(--muted); }
 
@@ -355,6 +364,7 @@
     <div class="topr">
       <span>Buiten <b id="temp">-</b></span>
       <span>Stroom nu <b id="prijs">-</b></span>
+      <span id="sysPil" hidden>Systeem <b id="sysStip">&#9679;</b></span>
     </div>
   </div>
 
@@ -462,17 +472,23 @@
     <div class="chartkop">
       <div class="label" id="charttitel">Stroomprijs en batterijplan</div>
       <div class="legenda" id="legenda"></div>
-      <div class="stip"><i id="stip0" class="aan"></i><i id="stip1"></i><i id="stip2"></i><i id="stip3"></i></div>
+      <div class="stip"><i id="stip0" class="aan"></i><i id="stip1"></i><i id="stip2"></i><i id="stip3"></i><i id="stip4"></i><i id="stip5"></i><i id="stip6"></i><i id="stip7"></i></div>
     </div>
     <svg id="g0" class="grafiek aan" preserveAspectRatio="none"></svg>
     <svg id="g1" class="grafiek" preserveAspectRatio="none"></svg>
     <svg id="g2" class="grafiek" preserveAspectRatio="none"></svg>
     <svg id="g3" class="grafiek" preserveAspectRatio="none"></svg>
+    <svg id="g4" class="grafiek" preserveAspectRatio="none"></svg>
+    <svg id="g5" class="grafiek" preserveAspectRatio="none"></svg>
+    <svg id="g6" class="grafiek" preserveAspectRatio="none"></svg>
+    <svg id="g7" class="grafiek" preserveAspectRatio="none"></svg>
   </div>
 </div>
 <div class="alarm" id="alarm">Thuisbatterij heeft geen net. Kijk in de meterkast.</div>
 <div class="melding" id="melding"></div>
+<div class="alarm waarsch" id="waarsch"></div>
 
+<script src="extra.js?v=2026-12-20-02"></script>
 <script>
 // 25-10-2026 MK telefoon naar de app, Nest Hub (600 px of meer) blijft hier
 // met ?nest=1 in de link blijft ook een telefoon op het dashboard
@@ -494,7 +510,7 @@ if (H && H.includes(':')) {
 const VAR_NAAM = P.get('var') || Q.get('var') || 'Dashboard data';
 const VERVERS_MS = 60000;
 // bij elke wijziging ophogen, dan laadt de Nest Hub de nieuwe versie
-const VERSIE = '2026-12-18-04';
+const VERSIE = '2026-12-20-03';
 const WISSEL_MS = 15000;
 
 // 09-11-2026 MK Z = eigen zon: batterij laadt met zelf opgewekte stroom
@@ -559,6 +575,7 @@ function demo() {
         { d: 27, kwh: 17.0, eur: 3.91, g: true },
         { d: 28, kwh: 15.1, eur: 3.47, g: true }] },
     later: false,
+    x: typeof extraDemo === 'function' ? extraDemo() : undefined, // 20-12-2026 MK
     woon: { t: 20.5, doel: 21, modus: 'verwarmen' }, woonkamer: { t: 21.2, naam: 'Hue motion sensor in de kast', bron: 'sensor' }, boven: 18.9, kleineHal: 12.6, containers: [{ k: 'groen', d: '18-11' }, { k: 'blauw', d: '25-11' }], plan };
 }
 
@@ -813,6 +830,17 @@ function teken(d) {
   $('bovenlijn').style.display = d.boven == null && d.kleineHal == null
     ? 'none' : 'flex';
 
+  // 20-12-2026 MK waarschuwing en systeemstip uit extra.js
+  if (typeof extraWaarschuwing === 'function') {
+    const wt = d.vanNet ? null : extraWaarschuwing(d);
+    $('waarsch').textContent = wt || '';
+    $('waarsch').style.display = wt ? 'block' : 'none';
+  }
+  if (heeftExtra('systeem', 'systeemErnst') && d.x && d.x.systeem) {
+    const e = systeemErnst(d);
+    $('sysPil').hidden = false;
+    $('sysStip').style.color = css(['--verkopen', '--vast', '--leeg'][e] || '--muted');
+  } else $('sysPil').hidden = true;
   grafieken();
   const oud = (Date.now() - new Date(d.t).getTime()) / 60000;
   $('melding').textContent = HOMEY ? (oud > 10
@@ -1034,16 +1062,32 @@ let scherm = 0;
 let laatste = null;
 // 28-10-2026 MK Alfen scherm alleen als er dit jaar bij Alfen geladen is
 // 13-11-2026 MK zonscherm alleen als het script zon per dag meestuurt
+// 20-12-2026 MK extra schermen uit extra.js: 4 energiestromen, 5 fase, 6 winstreeks, 7 systeem
+const heeftExtra = (naam, fn) => typeof EXTRA_AAN !== 'undefined' && EXTRA_AAN[naam]
+  && typeof window[fn] === 'function';
+function kleurenExtra() {
+  const m = {};
+  for (const k of Object.keys(KLEUR)) m[k] = css(KLEUR[k]);
+  return { zon: css('--zon'), kopen: css('--kopen'), verkopen: css('--verkopen'),
+    vast: css('--vast'), laden: css('--laden'), warm: css('--warm'), leeg: css('--leeg'),
+    lijn: css('--line'), vlak: '#fffaf2', tekst: css('--text'), muted: css('--muted'), modus: m };
+}
 function schermenLijst() {
-  const l = [0, 1];
+  const x = (laatste && laatste.x) || {};
+  const l = [0];
+  if (heeftExtra('stromen', 'stromen')) l.push(4);
+  if (heeftExtra('fase', 'fase') && x.fase) l.push(5);
+  if (heeftExtra('winst', 'winst') && x.winst) l.push(6);
+  l.push(1);
   if (laatste && laatste.alfen && laatste.alfen.jaar && laatste.alfen.jaar.kwh > 0) l.push(2);
   if (laatste && laatste.zonDagen && laatste.zonDagen.length) l.push(3);
+  if (heeftExtra('systeem', 'systeem') && x.systeem) l.push(7);
   return l;
 }
 const aantalSchermen = () => schermenLijst().length;
 function grafieken() {
   if (!schermenLijst().includes(scherm)) scherm = 0;
-  [0, 1, 2, 3].forEach(k => {
+  [0, 1, 2, 3, 4, 5, 6, 7].forEach(k => {
     $('g' + k).classList.toggle('aan', scherm === k);
     $('stip' + k).classList.toggle('aan', scherm === k);
     $('stip' + k).style.display = schermenLijst().includes(k) ? '' : 'none';
@@ -1056,7 +1100,10 @@ function grafieken() {
       '<span><i style="background:var(' + KLEUR[k] + ')"></i>'
       + (k === 'X' ? 'kopen, batterij leeg' : NAAM[k].toLowerCase())
       + '</span>').join('');
-    prijsGrafiek(d.plan || []);
+    // 20-12-2026 MK prijscurve vandaag en morgen (extra.js), anders de oude grafiek
+    if (heeftExtra('curve', 'curve') && d.x && d.x.curve) {
+      curve($('g0'), d, kleurenExtra());
+    } else prijsGrafiek(d.plan || []);
   } else if (scherm === 1) {
     $('charttitel').textContent = 'Kosten en winst ' + (d.jaarNu || '');
     $('legenda').innerHTML = 'deze maand <b style="color:var('
@@ -1070,6 +1117,28 @@ function grafieken() {
         + eur(d.tibber.kopen) + ' kopen − ' + eur(d.tibber.verkopen)
         + ' verkopen = ' + eur(d.tibber.saldo) + '</small>' : '');
     saldoGrafiek(d);
+  }
+  if (scherm === 4) {
+    $('charttitel').textContent = 'Energiestromen nu';
+    const t = d.t ? new Date(d.t).toLocaleTimeString('nl-NL',
+      { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Amsterdam' }) : '-';
+    $('legenda').innerHTML = '<span>stand ' + t + ', elke 10 min bijgewerkt</span>';
+    stromen($('g4'), d, kleurenExtra());
+  }
+  if (scherm === 5) {
+    $('charttitel').textContent = 'Fasebelasting meterkast';
+    $('legenda').innerHTML = '<span>' + esc(faseTekst(d)) + '</span>';
+    fase($('g5'), d, kleurenExtra());
+  }
+  if (scherm === 6) {
+    $('charttitel').textContent = 'Winst per dag';
+    $('legenda').innerHTML = '<span>' + esc(winstTekst(d)) + '</span>';
+    winst($('g6'), d, kleurenExtra());
+  }
+  if (scherm === 7) {
+    $('charttitel').textContent = 'Systeem';
+    $('legenda').innerHTML = '<span>' + esc(systeemTekst(d)) + '</span>';
+    systeem($('g7'), d, kleurenExtra());
   }
   if (scherm === 3) {
     $('charttitel').textContent = 'Zon per dag';
@@ -1093,16 +1162,53 @@ function grafieken() {
 async function ververs() {
   try {
     laatste = await haal();
+    // 20-12-2026 MK fasestroom live van de Pulse, als de sleutel dat mag
+    if (heeftExtra('fase', 'faseLive') && laatste.x && laatste.x.fase) {
+      await faseLive(HOMEY, KEY, laatste.x.fase.id);
+    }
     teken(laatste);
   } catch (e) {
     $('melding').textContent = 'Geen verbinding: ' + e.message;
   }
 }
-setInterval(() => {
+// 20-12-2026 MK grafieken ook met de hand te swipen; na een swipe 60 s geen automatische wissel
+let handTot = 0;
+function schermStap(r) {
   const l = schermenLijst();
-  scherm = l[(l.indexOf(scherm) + 1) % l.length];
+  scherm = l[(l.indexOf(scherm) + r + l.length) % l.length];
   grafieken();
+}
+setInterval(() => {
+  if (Date.now() < handTot) return;
+  schermStap(1);
 }, WISSEL_MS);
+function swipe(el, fn) {
+  let x0 = null, y0 = null;
+  const start = (x, y) => { x0 = x; y0 = y; };
+  const eind = (x, y) => {
+    if (x0 == null) return;
+    const dx = x - x0, dy = y - y0;
+    x0 = null;
+    if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) fn(dx < 0 ? 1 : -1);
+  };
+  el.addEventListener('touchstart', e => start(e.touches[0].clientX, e.touches[0].clientY), { passive: true });
+  el.addEventListener('touchend', e => eind(e.changedTouches[0].clientX, e.changedTouches[0].clientY));
+  el.addEventListener('mousedown', e => start(e.clientX, e.clientY));
+  el.addEventListener('mouseup', e => eind(e.clientX, e.clientY));
+}
+swipe(document.querySelector('.tile.chart'), r => { handTot = Date.now() + 60000; schermStap(r); });
+swipe(document.querySelector('.tile.klimaat'), r => {
+  const set = beschikbaar();
+  if (set.length < 2) return;
+  dia = set[(set.indexOf(dia) + r + set.length) % set.length];
+  diaToon();
+  if (diaTimer) { clearInterval(diaTimer); diaTimer = setInterval(diaWissel, 8000); }
+});
+// tikken op de stipjes onder de titel kiest dat scherm
+[0, 1, 2, 3, 4, 5, 6, 7].forEach(k => $('stip' + k).addEventListener('click', () => {
+  if (!schermenLijst().includes(k)) return;
+  handTot = Date.now() + 60000; scherm = k; grafieken();
+}));
 window.addEventListener('resize', () => laatste && teken(laatste));
 ververs();
 setInterval(ververs, VERVERS_MS);
