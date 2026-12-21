@@ -380,6 +380,16 @@ main{min-width:0}
         </div>
         <div class="fout" id="reisFout"></div>
       </div>
+      <div class="paneel">
+        <h2>Werk</h2>
+        <p class="muted" style="margin:0">Blijf je thuis? Dan wordt de auto niet voorverwarmd en laadt hij niet om 04:00 bij voor de rit naar Alfen. Gaat om 18:00 vanzelf weer uit.</p>
+        <div class="rij"><span>Thuis blijven</span><b id="thuisStatus">-</b></div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap">
+          <button class="primary" id="thuisAan">Ik blijf thuis</button>
+          <button id="thuisUit">Ik ga naar Alfen</button>
+        </div>
+        <div class="fout" id="thuisFout"></div>
+      </div>
       <div class="paneel autokaart" id="auto">
         <img class="niroimg" src="niro.png" alt="Kia Niro EV">
         <div class="autokop">
@@ -482,9 +492,12 @@ main{min-width:0}
 <script src="extra.js?v=2026-12-20-04"></script>
 <script>
 // 25-10-2026 MK versie, ophogen bij elke wijziging
-const VERSIE = '2026-12-20-a3';
+const VERSIE = '2026-12-21-a1';
 const VAR_NAAM = 'Dashboard data';
 const VAR_REIS = 'Reis vol';   // ja/nee, zet de flows Vol laden voor reis en Reis klaar
+// 21-12-2026 MK thuis blijven: geen voorverwarmen en geen vangnet (flows Ik blijf thuis / Ik ga naar Alfen)
+const VAR_THUIS = 'Thuis blijven';
+let thuisAan = false;
 const VERVERS_MS = 60000;
 const OPSLAG = 'energie_koppeling';
 
@@ -761,7 +774,7 @@ function teken(d) {
     $('autolaad').textContent = 'Laadt ' + kwA.toFixed(1).replace('.', ',') + ' kW · ' + (doel || 100) + '% om ca. ' + tijd(klaar);
     }
   }
-  $('vertrek').textContent = d.later ? '07:20' : '06:20';
+  $('vertrek').textContent = thuisAan ? 'niet, je blijft thuis' : d.later ? '07:20' : '06:20';
   $('vertrekK').textContent = 'Auto warm ' + (uur < 7 ? 'vandaag' : 'morgen') + ' om';
 
   // geld
@@ -1099,6 +1112,7 @@ async function ververs() {
       await faseLive(koppeling.homey, koppeling.key, laatste.x.fase.id);
     }
     teken(laatste);
+    toonThuis();
     if (vorigT && vorigT === laatste.t) {
       $('leeftijd').textContent = 'geen nieuwe gegevens';
       setTimeout(() => laatste && teken(laatste), 3000);
@@ -1151,6 +1165,32 @@ async function zetReis(aan) {
 $('reisAan').addEventListener('click', () => zetReis(true));
 $('reisUit').addEventListener('click', () => zetReis(false));
 
+// ---------- thuis blijven ----------
+async function toonThuis() {
+  try {
+    const { v } = await haalVariabele(VAR_THUIS);
+    thuisAan = v.value === true;
+    $('thuisStatus').textContent = thuisAan ? 'Aan, niet naar Alfen' : 'Uit';
+    $('thuisAan').disabled = thuisAan;
+    $('thuisUit').disabled = !thuisAan;
+    $('thuisAan').classList.toggle('primary', !thuisAan);
+    $('thuisUit').classList.toggle('primary', thuisAan);
+    if (thuisAan) $('vertrek').textContent = 'niet, je blijft thuis';
+    else if (laatste) $('vertrek').textContent = laatste.later ? '07:20' : '06:20';
+    $('thuisFout').textContent = '';
+  } catch (e) { $('thuisFout').textContent = e.message; }
+}
+async function zetThuis(aan) {
+  try {
+    const { base, h, v } = await haalVariabele(VAR_THUIS);
+    const w = await fetch(base + v.id, { method: 'PUT', headers: h, body: JSON.stringify({ value: aan }) });
+    if (!w.ok) throw new Error('Homey ' + w.status);
+    await toonThuis();
+  } catch (e) { $('thuisFout').textContent = e.message; }
+}
+$('thuisAan').addEventListener('click', () => zetThuis(true));
+$('thuisUit').addEventListener('click', () => zetThuis(false));
+
 // ---------- start ----------
 function start() {
   $('koppel').hidden = true;
@@ -1160,6 +1200,7 @@ function start() {
   toon();
   ververs();
   toonReis();
+  toonThuis();
 }
 $('koppelKnop').addEventListener('click', () => {
   const k = leesLink($('koppelLink').value.trim());
