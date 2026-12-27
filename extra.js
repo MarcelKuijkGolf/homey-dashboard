@@ -1,10 +1,11 @@
 // extra.js: extra onderdelen voor index.html (Nest Hub) en app.html (telefoon)
 // 20-12-2026 MK energiestromen, fasebelasting, winstreeks, prijscurve, systeemgezondheid
+// 27-12-2026 MK keuze op de Niro-tab: auto laden van het net (batterij sparen) of via de batterij
 // 20-12-2026 MK leeftijd gegevens, rode balk, Alfen kleiner, vol om, nachtstand Nest Hub
 //
 // Uitzetten zonder iets weg te halen:
 //  - in de link: &uit=fase,winst (namen: stromen, fase, winst, curve, systeem, leeftijd, balk,
-//    alfen, volom, nacht), of &uit=alles
+//    alfen, volom, nacht, laadkeuze), of &uit=alles
 //  - nachtstand testen overdag: &nacht=aan
 //  - of hieronder in EXTRA_AAN een onderdeel op false zetten
 // Helemaal weghalen: de regel <script src="extra.js..."> in index.html en app.html verwijderen.
@@ -14,7 +15,7 @@
 // elke minuut rechtstreeks bij Homey gelezen (Pulse), anders elke 10 min uit de data.
 
 const EXTRA_AAN = { stromen: true, fase: true, winst: true, curve: true, systeem: true,
-  leeftijd: true, balk: true, alfen: true, volom: true, nacht: true };
+  leeftijd: true, balk: true, alfen: true, volom: true, nacht: true, laadkeuze: true };
 (function () {
   const p = new URLSearchParams(location.hash.slice(1));
   const q = new URLSearchParams(location.search);
@@ -492,3 +493,71 @@ function isNacht() {
   const u = Number(new Date().toLocaleString('nl-NL', { hour: 'numeric', hour12: false, timeZone: 'Europe/Amsterdam' }));
   return u >= 23 || u < 6;
 }
+
+// ---------- laadkeuze (app, tabblad Niro) ----------
+// 27-12-2026 MK zet de Homey-variabele "Auto laden van net" (ja/nee). Batterij aansturing leest die:
+// ja = batterij spaart zolang de auto thuis laadt, nee = batterij levert mee.
+// Gebruikt haalVariabele uit app.html; op de Nest Hub (index.html) gebeurt er niets.
+(function () {
+  const VAR_KEUZE = 'Auto laden van net';
+  const el = id => document.getElementById(id);
+  const reis = el('reisAan');
+  if (!EXTRA_AAN.laadkeuze || !reis) return;
+  const paneel = document.createElement('div');
+  paneel.className = 'paneel';
+  paneel.innerHTML = '<h2>Auto laden</h2>'
+    + '<p class="muted" style="margin:0" id="keuzeUitleg">Kies waar de stroom vandaan komt als de auto thuis laadt.</p>'
+    + '<div class="rij"><span>Keuze</span><b id="keuzeStatus">-</b></div>'
+    + '<div style="display:flex;gap:10px;flex-wrap:wrap">'
+    + '<button id="keuzeNet" aria-pressed="false">Van het net, bewaar de accu</button>'
+    + '<button id="keuzeBatterij" aria-pressed="false">Via de batterij</button></div>'
+    + '<div class="fout" id="keuzeFout" role="status"></div>';
+  reis.closest('.paneel').after(paneel);
+  let demoNet = true, bezig = false;
+
+  function teken(net) {
+    el('keuzeStatus').textContent = net ? 'Van het net' : 'Via de batterij';
+    el('keuzeUitleg').textContent = net
+      ? 'Laadt de auto thuis, dan blijft de thuisbatterij op zijn stand en laadt de auto van het net.'
+      : 'Laadt de auto thuis, dan levert de thuisbatterij mee tot er nog 15% in zit. De rest komt van het net.';
+    for (const [id, actief] of [['keuzeNet', net], ['keuzeBatterij', !net]]) {
+      el(id).classList.toggle('primary', actief);
+      el(id).setAttribute('aria-pressed', String(actief));
+    }
+  }
+  async function toonKeuze() {
+    if (bezig || el('app').hidden) return;
+    if (demoModus) { teken(demoNet); return; }
+    try {
+      const { v } = await haalVariabele(VAR_KEUZE);
+      if (bezig) return; // intussen is er een keuze gemaakt
+      teken(v.value === true);
+      el('keuzeFout').textContent = '';
+    } catch (e) { el('keuzeFout').textContent = e.message; }
+  }
+  async function zetKeuze(net) {
+    if (bezig) return;
+    if (demoModus) { demoNet = net; teken(net); return; }
+    bezig = true;
+    el('keuzeNet').disabled = el('keuzeBatterij').disabled = true;
+    try {
+      const { base, h, v } = await haalVariabele(VAR_KEUZE);
+      const w = await fetch(base + v.id, { method: 'PUT', headers: h, body: JSON.stringify({ value: net }) });
+      if (!w.ok) throw new Error('Homey ' + w.status);
+      teken(net);
+      el('keuzeFout').textContent = '';
+    } catch (e) {
+      el('keuzeFout').textContent = 'Niet opgeslagen: ' + e.message;
+    } finally {
+      bezig = false;
+      el('keuzeNet').disabled = el('keuzeBatterij').disabled = false;
+    }
+  }
+  el('keuzeNet').addEventListener('click', () => zetKeuze(true));
+  el('keuzeBatterij').addEventListener('click', () => zetKeuze(false));
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) toonKeuze(); });
+  window.addEventListener('hashchange', toonKeuze);
+  window.addEventListener('load', toonKeuze);
+  for (const id of ['koppelKnop', 'demoKnop']) el(id).addEventListener('click', () => setTimeout(toonKeuze, 0));
+  setInterval(toonKeuze, 60000);
+})();

@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <!-- 25-10-2026 MK energie app voor mobiel, zelfde gegevens als het Nest dashboard -->
+<!-- 27-12-2026 MK extra.js: keuze auto laden van het net of via de batterij (Niro) -->
 <!-- 20-12-2026 MK extra.js ook: rode balk, leeftijd rood als oud, Alfen compact, vol om -->
 <!-- 20-12-2026 MK extra.js: energiestromen en fase (Nu), prijscurve (Plan), winstreeks (Geld), systeem (Huis); uit te zetten met &uit=... -->
 <link rel="manifest" href="manifest.json">
@@ -479,10 +480,10 @@ main{min-width:0}
   <a href="#huis" data-nav="huis"><span class="ico"><svg><use href="#i-huis"/></svg></span>Huis</a>
 </nav>
 
-<script src="extra.js?v=2026-12-20-04"></script>
+<script src="extra.js?v=2026-12-27-01"></script>
 <script>
 // 25-10-2026 MK versie, ophogen bij elke wijziging
-const VERSIE = '2026-12-20-a3';
+const VERSIE = '2026-12-27-a1';
 const VAR_NAAM = 'Dashboard data';
 const VAR_REIS = 'Reis vol';   // ja/nee, zet de flows Vol laden voor reis en Reis klaar
 const VERVERS_MS = 60000;
