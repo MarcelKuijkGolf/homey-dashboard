@@ -3,6 +3,8 @@
 <head>
 <meta charset="utf-8">
 <!-- 25-10-2026 MK energie app voor mobiel, zelfde gegevens als het Nest dashboard -->
+<!-- 30-12-2026 MK extra.js: laadplan met Nu laden, klaartijd bij Reis vol; besparing = gemeten opbrengst van de batterij -->
+<!-- 27-12-2026 MK extra.js: keuze auto laden van het net of via de batterij (Niro) -->
 <!-- 20-12-2026 MK extra.js ook: rode balk, leeftijd rood als oud, Alfen compact, vol om -->
 <!-- 20-12-2026 MK extra.js: energiestromen en fase (Nu), prijscurve (Plan), winstreeks (Geld), systeem (Huis); uit te zetten met &uit=... -->
 <link rel="manifest" href="manifest.json">
@@ -344,7 +346,7 @@ main{min-width:0}
       <div class="paneel">
         <div class="paneel-kop"><h2>Besparing batterijplan</h2><span class="muted small" id="besTotaal"></span></div>
         <svg class="grafiek" id="besGrafiek" preserveAspectRatio="none"></svg>
-        <p class="muted small" style="margin:8px 0 0">Verwachte besparing t.o.v. alleen eco, de laatste verwachting van elke dag.</p>
+        <p class="muted small" style="margin:8px 0 0">Wat de thuisbatterij die dag opleverde: geleverde en verkochte stroom, min wat het laden daarvan kostte. De auto en het huis tellen niet mee.</p>
       </div>
     </section>
 
@@ -372,13 +374,23 @@ main{min-width:0}
       <div class="vkop"><div><div class="eyebrow">Kia Niro</div><h1>Auto</h1></div></div>
       <div class="paneel">
         <h2>Reis</h2>
-        <p class="muted" style="margin:0">Zet de auto vol voor een reis. Daarna laadt hij vol op het goedkoopste moment. Zet het na de reis terug.</p>
+        <p class="muted" style="margin:0">Zet de auto vol voor een reis. Hij laadt dan vol op de goedkoopste momenten voor de klaartijd. Zet het na de reis terug.</p>
         <div class="rij"><span>Reis vol</span><b id="reisStatus">-</b></div>
         <div style="display:flex;gap:10px;flex-wrap:wrap">
           <button class="primary" id="reisAan">Vol laden voor reis</button>
           <button id="reisUit">Reis klaar</button>
         </div>
         <div class="fout" id="reisFout"></div>
+      </div>
+      <div class="paneel">
+        <h2>Werk</h2>
+        <p class="muted" style="margin:0">Blijf je thuis? Dan wordt de auto niet voorverwarmd en laadt hij niet extra bij voor de rit naar Alfen. Gaat om 18:00 vanzelf weer uit.</p>
+        <div class="rij"><span>Thuis blijven</span><b id="thuisStatus">-</b></div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap">
+          <button class="primary" id="thuisAan">Ik blijf thuis</button>
+          <button id="thuisUit">Ik ga naar Alfen</button>
+        </div>
+        <div class="fout" id="thuisFout"></div>
       </div>
       <div class="paneel autokaart" id="auto">
         <img class="niroimg" src="niro.png" alt="Kia Niro EV">
@@ -479,12 +491,15 @@ main{min-width:0}
   <a href="#huis" data-nav="huis"><span class="ico"><svg><use href="#i-huis"/></svg></span>Huis</a>
 </nav>
 
-<script src="extra.js?v=2026-12-20-04"></script>
+<script src="extra.js?v=2026-12-30-01"></script>
 <script>
 // 25-10-2026 MK versie, ophogen bij elke wijziging
-const VERSIE = '2026-12-20-a3';
+const VERSIE = '2026-12-30-a1';
 const VAR_NAAM = 'Dashboard data';
 const VAR_REIS = 'Reis vol';   // ja/nee, zet de flows Vol laden voor reis en Reis klaar
+// 21-12-2026 MK thuis blijven: geen voorverwarmen en geen vangnet (flows Ik blijf thuis / Ik ga naar Alfen)
+const VAR_THUIS = 'Thuis blijven';
+let thuisAan = false;
 const VERVERS_MS = 60000;
 const OPSLAG = 'energie_koppeling';
 
@@ -746,7 +761,7 @@ function teken(d) {
   // 15-11-2026 MK aangesloten, maar nog niet aan het laden: verwacht startmoment op basis van het plan
   const verwacht = d.lader && d.lader !== 'Niet aangesloten' && !laadt
     ? laadVerwacht(d.plan || [], niro, doel) : null;
-  $('laadVerwachtRij').hidden = !verwacht;
+  $('laadVerwachtRij').hidden = !verwacht || EXTRA_AAN.laadplan; // 30-12-2026 MK staat nu in het paneel Laadplan
   $('laadVerwacht').textContent = verwacht || '';
   if (laadt && niro != null) {
     // 27-10-2026 MK bij Alfen: geschat vermogen en vol om uit Laden Alfen
@@ -761,7 +776,7 @@ function teken(d) {
     $('autolaad').textContent = 'Laadt ' + kwA.toFixed(1).replace('.', ',') + ' kW · ' + (doel || 100) + '% om ca. ' + tijd(klaar);
     }
   }
-  $('vertrek').textContent = d.later ? '07:20' : '06:20';
+  $('vertrek').textContent = thuisAan ? 'niet, je blijft thuis' : d.later ? '07:20' : '06:20';
   $('vertrekK').textContent = 'Auto warm ' + (uur < 7 ? 'vandaag' : 'morgen') + ' om';
 
   // geld
@@ -1099,6 +1114,7 @@ async function ververs() {
       await faseLive(koppeling.homey, koppeling.key, laatste.x.fase.id);
     }
     teken(laatste);
+    toonThuis();
     if (vorigT && vorigT === laatste.t) {
       $('leeftijd').textContent = 'geen nieuwe gegevens';
       setTimeout(() => laatste && teken(laatste), 3000);
@@ -1151,6 +1167,32 @@ async function zetReis(aan) {
 $('reisAan').addEventListener('click', () => zetReis(true));
 $('reisUit').addEventListener('click', () => zetReis(false));
 
+// ---------- thuis blijven ----------
+async function toonThuis() {
+  try {
+    const { v } = await haalVariabele(VAR_THUIS);
+    thuisAan = v.value === true;
+    $('thuisStatus').textContent = thuisAan ? 'Aan, niet naar Alfen' : 'Uit';
+    $('thuisAan').disabled = thuisAan;
+    $('thuisUit').disabled = !thuisAan;
+    $('thuisAan').classList.toggle('primary', !thuisAan);
+    $('thuisUit').classList.toggle('primary', thuisAan);
+    if (thuisAan) $('vertrek').textContent = 'niet, je blijft thuis';
+    else if (laatste) $('vertrek').textContent = laatste.later ? '07:20' : '06:20';
+    $('thuisFout').textContent = '';
+  } catch (e) { $('thuisFout').textContent = e.message; }
+}
+async function zetThuis(aan) {
+  try {
+    const { base, h, v } = await haalVariabele(VAR_THUIS);
+    const w = await fetch(base + v.id, { method: 'PUT', headers: h, body: JSON.stringify({ value: aan }) });
+    if (!w.ok) throw new Error('Homey ' + w.status);
+    await toonThuis();
+  } catch (e) { $('thuisFout').textContent = e.message; }
+}
+$('thuisAan').addEventListener('click', () => zetThuis(true));
+$('thuisUit').addEventListener('click', () => zetThuis(false));
+
 // ---------- start ----------
 function start() {
   $('koppel').hidden = true;
@@ -1160,6 +1202,7 @@ function start() {
   toon();
   ververs();
   toonReis();
+  toonThuis();
 }
 $('koppelKnop').addEventListener('click', () => {
   const k = leesLink($('koppelLink').value.trim());
