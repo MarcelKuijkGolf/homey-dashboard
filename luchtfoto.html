@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<title>Weer boven ons huis</title>
+<meta name="claude:search" content="Bewegende luchtfoto van een huis met zon, maan, schaduwen, wolken, wind, regen en sneeuw. Met schuiven kies je tijd, datum en weer; een knop speelt een hele dag af. Donker scherm over de volle breedte, een weersimulator.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- 31-12-2026 MK proefscherm bij luchtfoto.js: zelf tijd en weer kiezen. Het scherm op de Nest Hub zit in index.html -->
+<style>
+  :root{color-scheme:dark}*{box-sizing:border-box;min-width:0}
+  body{margin:0;background:#0a0e14;color:#fff;font:16px/1.4 "Segoe UI",Roboto,Helvetica,Arial,sans-serif;overflow:hidden}
+  main{display:flex;flex-direction:column;height:100vh;height:100svh}
+  #beeld{position:relative;flex:1;min-height:0}
+  form{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px 22px;padding:12px 26px 14px;background:#101722}
+  .rij{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+  label{display:block;font-size:14px;color:#b9c4d3}label output{float:right;color:#fff;font-weight:600}
+  input[type=range]{display:block;width:100%;height:32px;margin:0;accent-color:#ffc83d;cursor:pointer}
+  .breed{grid-column:1/-1}
+  button,input[type=date]{min-height:44px;padding:0 15px;border:0;border-radius:10px;background:#243044;color:#fff;font:600 15px/1 inherit;font-family:inherit;cursor:pointer}
+  button:hover{background:#31415b}button[aria-pressed=true]{background:#ffc83d;color:#1b1400}
+  :focus-visible{outline:3px solid #8ec5ff;outline-offset:2px}
+  @media(max-width:640px){form{grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 16px;padding:10px 16px}button{padding:0 11px;font-size:14px}.rij{gap:6px}}
+</style>
+</head>
+<body>
+<main>
+  <div id="beeld"></div>
+  <form id="f">
+    <div class="rij">
+      <button type="button" id="nu" aria-pressed="true">Nu</button>
+      <button type="button" id="speel" aria-pressed="false">Speel de dag af</button>
+      <input type="date" id="datum" aria-label="Datum">
+      <span id="keuzes" class="rij" style="flex:1 1 320px"></span>
+    </div>
+    <label class="breed" for="uur">Tijd <output id="o-uur"></output><input type="range" id="uur" min="0" max="1439" step="1"></label>
+    <label for="wolken">Wolken <output id="o-wolken"></output><input type="range" id="wolken" min="0" max="100" value="25"></label>
+    <label for="regen">Regen <output id="o-regen"></output><input type="range" id="regen" min="0" max="15" step="0.5" value="0"></label>
+    <label for="wind">Wind <output id="o-wind"></output><input type="range" id="wind" min="0" max="26" step="0.5" value="4"></label>
+    <label for="richting">Windrichting <output id="o-richting"></output><input type="range" id="richting" min="0" max="359" value="225"></label>
+  </form>
+</main>
+<script src="luchtfoto.js?v=2026-12-31-01"></script>
+<script>
+{
+  const $ = i => document.getElementById(i), L = Luchtfoto;
+  const lf = L.maak($('beeld'), { fps: 40 });
+  const KEUZE = { Helder: { wolken: 8, regen: 0, wind: 3 }, Bewolkt: { wolken: 70, regen: 0, wind: 6 }, Regen: { wolken: 88, regen: 4, wind: 7 },
+    Storm: { wolken: 95, regen: 9, wind: 23, code: 95 }, Sneeuw: { wolken: 92, regen: 0, wind: 4, sneeuw: 2 }, Mist: { wolken: 80, regen: 0, wind: 1, code: 45 } };
+  let live = true, speelt = false, extra = {}, t = Date.now();
+  $('keuzes').innerHTML = Object.keys(KEUZE).map(k => '<button type="button" data-k="' + k + '" aria-pressed="false">' + k + '</button>').join('');
+  const p2 = n => String(n).padStart(2, '0');
+  function toonTijd() {
+    const d = new Date(t); $('uur').value = d.getHours() * 60 + d.getMinutes(); $('o-uur').textContent = p2(d.getHours()) + ':' + p2(d.getMinutes());
+    $('datum').value = d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate());
+    $('nu').setAttribute('aria-pressed', live); $('speel').setAttribute('aria-pressed', speelt); $('speel').textContent = speelt ? 'Pauze' : 'Speel de dag af';
+    lf.zet({ tijd: live ? null : t });
+  }
+  function weer() {
+    const v = i => Number($(i).value);
+    $('o-wolken').textContent = v('wolken') + '%'; $('o-regen').textContent = String(v('regen')).replace('.', ',') + ' mm/u';
+    $('o-wind').textContent = L.bft(v('wind')) + ' Bft'; $('o-richting').textContent = L.streek(v('richting'));
+    lf.zet({ weer: Object.assign({ temp: null, wolken: v('wolken'), regen: v('regen'), sneeuw: 0, wind: v('wind'), richting: v('richting'), stoot: v('wind') * 1.5, code: 0 }, extra) });
+  }
+  function kies(k) {
+    const w = KEUZE[k]; extra = {}; if (w.code) extra.code = w.code; if (w.sneeuw) extra.sneeuw = w.sneeuw;
+    ['wolken', 'regen', 'wind'].forEach(i => { $(i).value = w[i]; }); druk(k); weer();
+  }
+  const druk = k => $('keuzes').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.k === k));
+  $('keuzes').addEventListener('click', e => { const k = e.target.dataset.k; if (k) kies(k); });
+  ['wolken', 'regen', 'wind', 'richting'].forEach(i => $(i).addEventListener('input', () => { if (i !== 'richting') { extra = {}; druk(''); } weer(); }));
+  $('uur').addEventListener('input', () => { live = speelt = false; const d = new Date(t); d.setHours(0, Number($('uur').value), 0, 0); t = +d; toonTijd(); });
+  $('datum').addEventListener('change', () => { if (!$('datum').value) return; const [j, m, g] = $('datum').value.split('-').map(Number), d = new Date(t); d.setFullYear(j, m - 1, g); t = +d; live = false; toonTijd(); });
+  $('nu').addEventListener('click', () => { live = true; speelt = false; t = Date.now(); toonTijd(); });
+  $('speel').addEventListener('click', () => { speelt = !speelt; live = false; toonTijd(); });
+  let v = performance.now();
+  setInterval(() => { const n = performance.now(), dt = n - v; v = n; if (speelt) { const d = new Date(t), dag = d.getDate(); t += dt * 2400; if (new Date(t).getDate() !== dag) t -= 86400000; toonTijd(); } else if (live) { t = Date.now(); if (new Date(t).getSeconds() === 0) toonTijd(); } }, 50);
+  $('f').addEventListener('submit', e => e.preventDefault());
+  const hot = window.claude && window.claude.hot;
+  const begin = s => { if (s && s.t) { live = s.live; if (!live) t = s.t; extra = s.extra || {}; for (const i in s.w) $(i).value = s.w[i]; } toonTijd(); weer(); };
+  if (hot && hot.snapshot) hot.snapshot(() => ({ live, t, extra, w: Object.fromEntries(['wolken', 'regen', 'wind', 'richting'].map(i => [i, $(i).value])) }));
+  if (hot && hot.ready) hot.ready(begin); else begin(hot && hot.data);
+  lf.klaar.then(() => { if (matchMedia('(prefers-reduced-motion: reduce)').matches) { const st = () => lf.stap(0); st(); $('f').addEventListener('input', st); $('f').addEventListener('click', st); } else lf.start(); });
+  window.lf = lf;
+}
+</script>
+</body>
+</html>
