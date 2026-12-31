@@ -20,6 +20,7 @@
 <!-- 28-10-2026 MK derde grafiek: laden bij Alfen per dag -->
 <!-- 28-10-2026 MK Kleine hal naast Boven -->
 <!-- 29-10-2026 MK hartslag naar Homey: dashboard meldt dat het in beeld staat -->
+<!-- 31-12-2026 MK huis.js: ons huis getekend met live energiestromen als derde volledig scherm (uit met &uit=huis) -->
 <!-- 31-12-2026 MK luchtfoto.js: bewegende luchtfoto met live weer als tweede volledig scherm (uit met &uit=luchtfoto) -->
 <!-- 20-12-2026 MK extra.js ook: leeftijd gegevens, rode balk, Alfen-scherm alleen deze maand, vol om, nachtstand 23-06 -->
 <!-- 20-12-2026 MK extra.js: energiestromen, fasebelasting, winstreeks, prijscurve, systeem (uit te zetten met &uit=...) --><style>
@@ -353,10 +354,10 @@
   body.nacht .label:first-child { background: rgba(255,255,255,.06); }
   body.nacht img { opacity: .55; }
   /* 31-12-2026 MK luchtfoto als tweede scherm; onder de rode balken (z-index 5) */
-  #luchtfoto { position: fixed; inset: 0; z-index: 4; opacity: 0; visibility: hidden;
+  #luchtfoto, #huisscherm { position: fixed; inset: 0; z-index: 4; opacity: 0; visibility: hidden;
     transition: opacity 1.2s ease, visibility 0s 1.2s; }
-  #luchtfoto.aan { opacity: 1; visibility: visible; transition: opacity 1.2s ease; }
-  body.nacht #luchtfoto { filter: brightness(.7); }
+  #luchtfoto.aan, #huisscherm.aan { opacity: 1; visibility: visible; transition: opacity 1.2s ease; }
+  body.nacht #luchtfoto, body.nacht #huisscherm { filter: brightness(.7); }
   .melding { position: fixed; bottom: 6px; right: 14px;
     font-size: 12px; color: var(--muted); }
 
@@ -516,9 +517,11 @@
 <div class="alarm waarsch" id="waarsch"></div>
 
 <div id="luchtfoto" aria-hidden="true"></div>
+<div id="huisscherm" aria-hidden="true"></div>
 
 <script src="extra.js?v=2026-12-20-04"></script>
-<script src="luchtfoto.js?v=2026-12-31-01"></script>
+<script src="luchtfoto.js?v=2026-12-31-02"></script>
+<script src="huis.js?v=2026-12-31-02"></script>
 <script>
 // 25-10-2026 MK telefoon naar de app, Nest Hub (600 px of meer) blijft hier
 // met ?nest=1 in de link blijft ook een telefoon op het dashboard
@@ -540,7 +543,7 @@ if (H && H.includes(':')) {
 const VAR_NAAM = P.get('var') || Q.get('var') || 'Dashboard data';
 const VERVERS_MS = 60000;
 // bij elke wijziging ophogen, dan laadt de Nest Hub de nieuwe versie
-const VERSIE = '2026-12-31-01';
+const VERSIE = '2026-12-31-02';
 const WISSEL_MS = 15000;
 
 // 09-11-2026 MK Z = eigen zon: batterij laadt met zelf opgewekte stroom
@@ -1295,37 +1298,52 @@ async function nieuweVersie() {
 }
 setInterval(nieuweVersie, 5 * 60000);
 
-// 31-12-2026 MK twee volledige schermen om en om: dashboard 60 s, luchtfoto 30 s.
-// Tik op de luchtfoto = terug naar het dashboard, veeg over de bovenste balk = luchtfoto.
-// Bij een rode balk blijft het dashboard staan. Uit: &uit=luchtfoto. Altijd aan: &luchtfoto=vast
+// 31-12-2026 MK volledige schermen om en om: dashboard 60 s, luchtfoto 30 s, huis met energiestromen 30 s.
+// Tik op de luchtfoto of het huis = terug naar het dashboard, veeg over de bovenste balk = volgend scherm.
+// Bij een rode balk blijft het dashboard staan. Uit: &uit=luchtfoto,huis. Altijd aan: &luchtfoto=vast of &huis=vast
 (function () {
   if (typeof Luchtfoto === 'undefined') return;
   const uit = String(P.get('uit') || Q.get('uit') || '').split(',').map(s => s.trim());
-  if (uit.includes('luchtfoto') || uit.includes('alles')) return;
-  const vast = (P.get('luchtfoto') || Q.get('luchtfoto')) === 'vast';
-  const DASH_MS = 60000, FOTO_MS = 30000;
-  const vak = $('luchtfoto');
-  let lf = null, klaar = false, op = false, timer = null, stopT = null;
+  const DASH_MS = 60000, SCHERM_MS = 30000;
+  const lijst = []; // { naam, vak, s, klaar, stopT }
+  let nu = null, volgend = 0, timer = null;
+  const vast = ['luchtfoto', 'huis'].find(n => (P.get(n) || Q.get(n)) === 'vast');
   const rood = () => ['alarm', 'waarsch'].some(id => getComputedStyle($(id)).display !== 'none');
-  function toon(aan) {
-    clearTimeout(timer); clearTimeout(stopT);
-    aan = !!(aan && klaar && !rood());
-    op = aan;
-    if (aan) { lf.zet({ energie: laatste }); lf.start(); }
-    else if (lf) stopT = setTimeout(() => lf.stop(), 1300); // pas stoppen als het beeld weg is
-    vak.classList.toggle('aan', aan);
-    timer = setTimeout(() => toon(vast || !op), aan ? FOTO_MS : vast ? 5000 : DASH_MS);
+  function voegToe(naam, id, maak) {
+    if (uit.includes(naam) || uit.includes('alles') || (vast && vast !== naam)) return null;
+    try {
+      const l = { naam, vak: $(id), s: maak($(id)), klaar: false, stopT: null };
+      lijst.push(l);
+      l.s.klaar.then(() => { l.klaar = true; if (vast) toon(l); }).catch(e => console.warn(naam, e.message));
+      l.vak.addEventListener('click', () => toon(null));
+      return l.s;
+    } catch (e) { console.warn(naam + ' uit:', e.message); return null; }
   }
-  try {
-    lf = Luchtfoto.maak(vak, { fps: 20 });
-    window.lfTest = lf;
-    lf.klaar.then(() => { klaar = true; if (vast) toon(true); }).catch(e => console.warn(e.message));
-    Luchtfoto.weerLus(w => lf.zet({ weer: w }));
-  } catch (e) { console.warn('Luchtfoto uit:', e.message); return; }
-  setInterval(() => { if (op) { if (rood()) toon(false); else lf.zet({ energie: laatste }); } }, 5000);
-  vak.addEventListener('click', () => toon(false));
-  swipe(document.querySelector('.top'), () => toon(true));
-  timer = setTimeout(() => toon(true), DASH_MS);
+  // l = scherm uit de lijst, of null voor het dashboard
+  function toon(l) {
+    clearTimeout(timer);
+    if (l && (!l.klaar || rood())) l = null;
+    if (nu && nu !== l) { const o = nu; o.stopT = setTimeout(() => o.s.stop(), 1300); o.vak.classList.remove('aan'); }
+    nu = l;
+    if (l) {
+      clearTimeout(l.stopT); l.s.zet({ energie: laatste }); l.s.start(); l.vak.classList.add('aan');
+      volgend = lijst.indexOf(l) + 1;
+    }
+    timer = setTimeout(stap, l ? SCHERM_MS : vast ? 5000 : DASH_MS);
+  }
+  function stap() {
+    if (vast) return toon(lijst[0] || null);
+    while (volgend < lijst.length && !lijst[volgend].klaar) volgend++;
+    if (volgend < lijst.length) return toon(lijst[volgend]);
+    volgend = 0; toon(null);
+  }
+  const lf = voegToe('luchtfoto', 'luchtfoto', el => Luchtfoto.maak(el, { fps: 20 }));
+  if (typeof HuisScherm !== 'undefined') voegToe('huis', 'huisscherm', el => HuisScherm.maak(el));
+  if (!lijst.length) return;
+  if (lf) Luchtfoto.weerLus(w => lf.zet({ weer: w }));
+  setInterval(() => { if (nu) { if (rood()) toon(null); else nu.s.zet({ energie: laatste }); } }, 5000);
+  swipe(document.querySelector('.top'), stap);
+  timer = setTimeout(stap, DASH_MS);
 })();
 </script>
 </body>
