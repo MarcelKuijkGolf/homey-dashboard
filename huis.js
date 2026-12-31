@@ -208,7 +208,7 @@ const HuisScherm = (function () {
       if (!d) return;
       kop[1].textContent = d.prijs == null ? '-' : eur(d.prijs);
       const g = d.dag || {}, na = String(d.advies || '').split('|')[1];
-      [['Vandaag gekocht', k1(g.kwhIn)], ['Vandaag verkocht', k1(g.kwhUit)], [g.saldo > 0 ? 'Winst vandaag' : 'Kosten vandaag', g.saldo == null ? '-' : eur(Math.abs(g.saldo))], ['Batterijplan', (d.sturingTekst || '-') + (na ? ', ' + na.trim() : '')]]
+      [['Vandaag gekocht', k1(g.kwhIn)], ['Vandaag verkocht', k1(g.kwhUit)], [g.saldo > 0 ? 'Winst vandaag' : 'Kosten vandaag', g.saldo == null ? '-' : eur(Math.abs(g.saldo))], na ? ['Batterij nu ' + (d.sturingTekst || '-'), na.trim()] : ['Batterijplan', d.sturingTekst || '-']]
         .forEach((r, i) => { vak[i].firstChild.textContent = r[0]; vak[i].lastChild.textContent = r[1]; });
     }
     function beeld(dt) {
