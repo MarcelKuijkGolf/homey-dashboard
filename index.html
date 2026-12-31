@@ -20,7 +20,7 @@
 <!-- 28-10-2026 MK derde grafiek: laden bij Alfen per dag -->
 <!-- 28-10-2026 MK Kleine hal naast Boven -->
 <!-- 29-10-2026 MK hartslag naar Homey: dashboard meldt dat het in beeld staat -->
-<!-- 31-12-2026 MK huis.js: ons huis getekend met live energiestromen als derde volledig scherm (uit met &uit=huis) -->
+<!-- 31-12-2026 MK huis.js: foto van het huis met live energiestromen als derde volledig scherm (uit met &uit=huis) -->
 <!-- 31-12-2026 MK luchtfoto.js: bewegende luchtfoto met live weer als tweede volledig scherm (uit met &uit=luchtfoto) -->
 <!-- 20-12-2026 MK extra.js ook: leeftijd gegevens, rode balk, Alfen-scherm alleen deze maand, vol om, nachtstand 23-06 -->
 <!-- 20-12-2026 MK extra.js: energiestromen, fasebelasting, winstreeks, prijscurve, systeem (uit te zetten met &uit=...) --><style>
@@ -1338,9 +1338,9 @@ setInterval(nieuweVersie, 5 * 60000);
     volgend = 0; toon(null);
   }
   const lf = voegToe('luchtfoto', 'luchtfoto', el => Luchtfoto.maak(el, { fps: 20 }));
-  if (typeof HuisScherm !== 'undefined') voegToe('huis', 'huisscherm', el => HuisScherm.maak(el));
+  const hs = typeof HuisScherm === 'undefined' ? null : voegToe('huis', 'huisscherm', el => HuisScherm.maak(el));
   if (!lijst.length) return;
-  if (lf) Luchtfoto.weerLus(w => lf.zet({ weer: w }));
+  Luchtfoto.weerLus(w => [lf, hs].forEach(s => s && s.zet({ weer: w })));
   setInterval(() => { if (nu) { if (rood()) toon(null); else nu.s.zet({ energie: laatste }); } }, 5000);
   swipe(document.querySelector('.top'), stap);
   timer = setTimeout(stap, DASH_MS);
