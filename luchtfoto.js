@@ -248,6 +248,16 @@ const Luchtfoto = (function () {
   const PUNT = { huis: [735, 735], zon: [838, 740], batterij: [948, 640], net: [905, 1050], auto: [948, 873] };
   const LABEL = { huis: [560, 790], zon: [600, 590], batterij: [1130, 600], net: [1075, 1075], auto: [1140, 880] };
 
+  // zelfde rekenwijze als stromen() in extra.js: huis = zon + batterij - net, min de auto als die thuis laadt
+  function rekenEnergie(d) {
+    const num = v => (v == null || isNaN(v) ? 0 : Number(v));
+    const z = Math.max(0, num(d.sW)), b = num(d.bW), g = num(d.gW), tot = Math.max(0, z + b - g);
+    const alfen = !!(d.alfen && d.alfen.vandaag && d.alfen.vandaag.laadt);
+    const a = !alfen && d.lader === 'Laden' ? Math.min(tot, Math.max(0, num(d.autoW))) : 0;
+    return { z, b, g, tot, a, alfen, huis: Math.max(0, tot - a), MIN: 50,
+      kw: w => (Math.abs(w) / 1000).toFixed(1).replace('.', ',') + ' kW' };
+  }
+
   function maak(plaats, opties) {
     opties = Object.assign({ balk: true, fps: 25 }, opties);
     if (!document.getElementById('lf-css')) { const s = document.createElement('style'); s.id = 'lf-css'; s.textContent = CSS; document.head.append(s); }
@@ -393,10 +403,7 @@ const Luchtfoto = (function () {
     }
     function stroom() {
       const d = energie; if (!d) return;
-      const num = v => (v == null || isNaN(v) ? 0 : Number(v)), kw = w => (Math.abs(w) / 1000).toFixed(1).replace('.', ',') + ' kW';
-      const z = Math.max(0, num(d.sW)), b = num(d.bW), g = num(d.gW), tot = Math.max(0, z + b - g);
-      const alfen = !!(d.alfen && d.alfen.vandaag && d.alfen.vandaag.laadt);
-      const a = !alfen && d.lader === 'Laden' ? Math.min(tot, Math.max(0, num(d.autoW))) : 0, MIN = 50;
+      const { z, b, g, tot, a, alfen, MIN, kw } = rekenEnergie(d);
       const L = { zon: ['Zon', kw(z), z, 1, '#ffd84a'], batterij: ['Batterij' + (d.soc == null ? '' : ' ' + Math.round(d.soc) + '%'), Math.abs(b) < MIN ? 'rust' : (b > 0 ? 'levert ' : 'laadt ') + kw(b), Math.abs(b), b > 0, b > 0 ? '#ffb454' : '#6aa8ff'],
         net: [g > MIN ? 'Verkopen' : 'Net', kw(g), Math.abs(g), g < 0, g < 0 ? '#ff8f5a' : '#5fd17a'],
         auto: ['Niro' + (d.niro == null ? '' : ' ' + Math.round(d.niro) + '%'), alfen ? 'bij Alfen' : a >= MIN ? 'laadt ' + kw(a) : d.niroStatus && d.niroStatus.rijdt ? 'rijdt' : 'laadt niet', a, 0, '#7ee0c0'],
@@ -477,5 +484,5 @@ const Luchtfoto = (function () {
     };
     doe();
   }
-  return { maak, haalWeer, weerLus, stand, zonPlek, maanPlek, maanFase, zonTijden, maanTijden, weerTekst, bft, streek, HELDER };
+  return { maak, haalWeer, weerLus, stand, zonPlek, maanPlek, maanFase, zonTijden, maanTijden, weerTekst, bft, streek, rekenEnergie, HELDER };
 })();
