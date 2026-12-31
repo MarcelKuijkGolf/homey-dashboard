@@ -4,7 +4,7 @@
 // Overdag het dagbeeld, rond zonsondergang het avondbeeld, 's nachts donkerder (berekende zonnestand).
 // Foto van de voorkant, kentekens en straatnaam zijn weggehaald. De Niro-lijn loopt langs de echte laadpaal; plek van batterij en net is schematisch.
 // 31-12-2026 MK regen, sneeuw, wind (bomen, blaadjes), wolken en zon/maan op de foto; kaartjes kleiner
-// Windrichting: oost of west bepaalt of het naar links of rechts waait, de kijkrichting van de foto is niet bekend.
+// De foto kijkt bijna naar het noorden (350 graden, bepaald uit de luchtfoto): rechts is oost, links is west.
 // Gegevens: alleen de bestaande Dashboard data en het weer uit luchtfoto.js.
 // Uitzetten: &uit=huis in de link. Alleen dit scherm bekijken: &huis=vast
 'use strict';
@@ -16,7 +16,7 @@ const HuisScherm = (function () {
   // stukken groen die in de wind bewegen: midden x, y en halve breedte, hoogte op de foto
   const GROEN = [[1330, 235, 130, 120], [1500, 210, 150, 150], [1400, 430, 120, 150], [1560, 420, 130, 150], [1500, 650, 120, 130], [1610, 720, 120, 160], [1530, 900, 150, 130],
     [640, 790, 120, 130], [800, 720, 130, 110], [930, 790, 110, 120], [770, 890, 150, 90], [1010, 570, 160, 110]];
-  const klem = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), RAD = Math.PI / 180;
+  const klem = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), RAD = Math.PI / 180, KIJK = 350;
   const ICOON = {
     zon: '<circle cx="12" cy="12" r="4.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/>',
     net: '<path d="M13 2L5 14h6l-1 8 8-12h-6z"/>', huis: '<path d="M3 11l9-8 9 8M5.5 9.5V21h13V9.5M10 21v-6h4v6"/>',
@@ -55,7 +55,7 @@ const HuisScherm = (function () {
       deel = []; spat = [];
     }
     function tekst() {
-      if (weer && !weer.onbekend && weer.wind != null) w3[3].textContent = 'Wind ' + Luchtfoto.streek(weer.richting) + ' ' + Luchtfoto.bft(weer.wind) + ' Bft'; else w3[3].textContent = '';
+      if (weer && !weer.onbekend && weer.wind != null) w3[3].innerHTML = 'Wind ' + Luchtfoto.streek(weer.richting) + ' ' + Luchtfoto.bft(weer.wind) + ' Bft <svg viewBox="0 0 24 24" style="vertical-align:-2px;transform:rotate(' + Math.round(weer.richting + 180 - KIJK) + 'deg)"><path d="M12 21V4M6 10l6-6 6 6"/></svg>'; else w3[3].textContent = '';
       const n = new Date(tijd == null ? Date.now() : tijd), t = weer && weer.temp != null ? weer.temp : d && d.temp;
       w3[0].textContent = n.toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' }); w3[1].textContent = n.toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long' });
       w3[2].textContent = [t == null ? '' : Number(t).toFixed(1).replace('.', ',') + '°', weer && !weer.onbekend ? Luchtfoto.weerTekst(weer) : ''].filter(Boolean).join(', ');
@@ -81,7 +81,7 @@ const HuisScherm = (function () {
     function licht() {
       const ms = tijd == null ? Date.now() : tijd, w = weer || Luchtfoto.HELDER, alt = Luchtfoto.stand(ms, Luchtfoto.zonPlek).alt;
       const grijs = klem((w.wolken / 100 - .5) / .5), dag = klem((alt - 1) / 6), nat = w.regen > 0 ? 1 : 0;
-      L = { w, alt, grijs, dag, zon: boog(ms, Luchtfoto.zonTijden), maan: boog(ms, Luchtfoto.maanTijden), fase: Luchtfoto.maanFase(ms), kant: -Math.sin(w.richting * RAD) < 0 ? -1 : 1 };
+      L = { w, alt, grijs, dag, zon: boog(ms, Luchtfoto.zonTijden), maan: boog(ms, Luchtfoto.maanTijden), fase: Luchtfoto.maanFase(ms), kant: Math.sin((w.richting + 180 - KIJK) * RAD), diep: -Math.cos((w.richting + 180 - KIJK) * RAD) * .45 };   // waar het heen waait: rechts en omlaag op het scherm
       // overdag het dagbeeld, rond zonsondergang het avondbeeld, 's nachts donkerder; bij bewolking grijzer
       L.fDag = 'brightness(' + (1 - .2 * grijs - .08 * nat).toFixed(2) + ') saturate(' + (1 - .35 * grijs).toFixed(2) + ')';
       L.fNacht = 'brightness(' + (1 - .38 * klem((-alt - 5) / 8)).toFixed(2) + ')';
@@ -108,15 +108,15 @@ const HuisScherm = (function () {
     function wolken(dt) {                    // wolkenschaduw over de tuin en wolkjes langs de zon of maan
       if (!vlek) { vlek = [0, 255].map(k => { const c = document.createElement('canvas'); c.width = 256; c.height = 128; const g = c.getContext('2d');
         [[80, 70, 52], [128, 56, 54], [172, 70, 50], [110, 80, 44], [150, 82, 42]].forEach(([a, b, q]) => { const v = g.createRadialGradient(a, b, 0, a, b, q); v.addColorStop(0, `rgba(${k},${k},${k},.5)`); v.addColorStop(1, `rgba(${k},${k},${k},0)`); g.fillStyle = v; g.fillRect(0, 0, 256, 128); }); return c; }); }
-      const w = L.w.wolken / 100; wolkX += dt * L.kant * (3 + L.w.wind * 2.2) * W / 1024; if (w < .12) return;
+      const w = L.w.wolken / 100; wolkX += dt * (L.kant < 0 ? -1 : 1) * Math.max(.35, Math.abs(L.kant)) * (3 + L.w.wind * 2.2) * W / 1024; if (w < .12) return;
       const rond = (v, n) => ((v % n) + n) % n;
       if (L.dag > .2 && w < .9) { x.globalAlpha = .55 * L.dag * (1 - L.grijs * .7); for (let i = 0; i < 3; i++) x.drawImage(vlek[0], rond(i * W * .6 + wolkX * 1.6, W * 1.8) - W * .6, H * (.12 + .27 * i), W * .6, H * .5); }
       x.globalAlpha = (.25 + .55 * w) * (.22 + .78 * L.dag); const n = Math.round(2 + w * 6);
       for (let i = 0; i < n; i++) { const b = W * (.13 + .05 * (i % 3)); x.drawImage(vlek[1], rond(i * W * 1.2 / n + wolkX * (.8 + .1 * (i % 3)), W * 1.2) - W * .15, H * (-.03 + .035 * (i % 3)), b, b * .42); }
       x.globalAlpha = 1;
     }
-    function hemel() {                       // zon of maan op de boog, van opkomst links naar ondergang rechts
-      const isZon = L.zon.aan, b = isZon ? L.zon : L.maan, m = W / 1024, X = f => W * (.245 + .515 * f), Y = f => H * (.155 - .115 * Math.sin(Math.PI * f)), uu = t => new Date(t).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
+    function hemel() {                       // zon of maan op de boog, van opkomst rechts (oost) naar ondergang links (west)
+      const isZon = L.zon.aan, b = isZon ? L.zon : L.maan, m = W / 1024, X = f => W * (.76 - .515 * f), Y = f => H * (.155 - .115 * Math.sin(Math.PI * f)), uu = t => new Date(t).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
       x.font = '600 ' + 13 * m + 'px "Segoe UI",Roboto,Arial,sans-serif'; x.textAlign = 'center'; x.shadowColor = 'rgba(0,0,0,.8)'; x.shadowBlur = 4 * sch; x.fillStyle = '#fff';
       if (!b.aan) { if (isFinite(L.maan.straks)) x.fillText('Maan komt op om ' + uu(L.maan.straks), X(.5), H * .06); x.shadowBlur = 0; return; }
       x.fillText(uu(b.op), X(0), Y(0) + 17 * m); x.fillText(uu(b.onder), X(1), Y(1) + 17 * m); x.shadowBlur = 0;
@@ -156,11 +156,12 @@ const HuisScherm = (function () {
         d.y += 62 * d.z * m * dt; d.x += (kant * w.wind * 9 * d.z + Math.sin(T * 1.3 + d.f) * 14) * m * dt; if (d.y > H + 6) { d.y = -6; d.x = R() * W; } if (d.x > W + 6) d.x = -6; if (d.x < -6) d.x = W + 6;
         const q = (1 + 2.3 * d.z * d.z) * m; x.moveTo(d.x + q, d.y); x.arc(d.x, d.y, q, 0, 7); } x.fill(); }
       for (const d of deel) if (d.k === 'v') {                                      // windvegen
-        d.l += dt * (.3 + w.wind * .025); if (d.l > 1) { d.l = 0; d.x = R() * W - kant * W * .1; d.y = R() * H; }
-        const v = (60 + w.wind * 22) * m, lang = (50 + w.wind * 7) * m; d.x += kant * v * dt; x.strokeStyle = `rgba(255,255,255,${Math.sin(Math.PI * d.l) * (.14 + w.wind * .012) * hel})`; x.lineWidth = 1.5 * m;
-        x.beginPath(); for (let i = 0; i <= 6; i++) x.lineTo(d.x - kant * lang * i / 6, d.y + Math.sin(d.f + d.x * .018 - i * .5) * 5 * m); x.stroke();
+        d.l += dt * (.3 + w.wind * .025); if (d.l > 1) { d.l = 0; d.x = R() * W - kant * W * .1; d.y = R() * H - L.diep * H * .1; }
+        const v = (60 + w.wind * 22) * m, lang = (50 + w.wind * 7) * m; d.x += kant * v * dt; d.y += L.diep * v * dt; const n = Math.hypot(kant, L.diep), ux = kant / n, uy = L.diep / n; x.strokeStyle = `rgba(255,255,255,${Math.sin(Math.PI * d.l) * (.14 + w.wind * .012) * hel})`; x.lineWidth = 1.5 * m;
+        x.beginPath(); for (let i = 0; i <= 6; i++) { const q = lang * n * i / 6, g = Math.sin(d.f + d.l * 5 - i * .5) * 5 * m; x.lineTo(d.x - ux * q - uy * g, d.y - uy * q + ux * g); } x.stroke();
       } else if (d.k === 'b') {                                                     // blaadjes
-        d.f += dt * 4; d.x += kant * (30 + w.wind * 19) * d.z * m * dt; d.y += (16 + 26 * Math.sin(d.f * .6)) * m * dt; if (d.x > W + 12 || d.x < -12 || d.y > H + 12) { d.x = kant > 0 ? -10 : W + 10; d.y = R() * H * .9; }
+        d.f += dt * 4; d.x += kant * (30 + w.wind * 19) * d.z * m * dt; d.y += (L.diep * (30 + w.wind * 19) * d.z + 12 + 26 * Math.sin(d.f * .6)) * m * dt;
+        if (d.x > W + 12 || d.x < -12 || d.y > H + 12 || d.y < -12) { if (R() < Math.abs(kant) / (Math.abs(kant) + Math.abs(L.diep))) { d.x = kant > 0 ? -10 : W + 10; d.y = R() * H; } else { d.x = R() * W; d.y = L.diep > 0 ? -10 : H + 10; } }
         x.save(); x.translate(d.x, d.y); x.rotate(d.f); x.globalAlpha = .4 + .5 * L.dag; x.fillStyle = ['#7fa33a', '#c99a4b', '#b5713a'][Math.floor(d.l * 3)]; x.beginPath(); x.ellipse(0, 0, 5 * d.z * m, (1 + 1.6 * Math.abs(Math.sin(d.f * 1.3))) * m, 0, 0, 7); x.fill(); x.restore();
       }
       if (w.code >= 95 && R() < dt * .12) flits = 1;
