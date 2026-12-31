@@ -2,15 +2,15 @@
 // 31-12-2026 MK derde volledig scherm voor de Nest Hub, na dashboard en luchtfoto
 //
 // Overdag het dagbeeld, rond zonsondergang het avondbeeld, 's nachts donkerder (berekende zonnestand).
-// Auto, batterij en zonnepanelen zijn in de foto geplakt; hun plek is schematisch.
+// Foto van de voorkant, kentekens en straatnaam zijn weggehaald. De Niro-lijn loopt langs de echte laadpaal; plek van batterij en net is schematisch.
 // Gegevens: alleen de bestaande Dashboard data en het weer uit luchtfoto.js.
 // Uitzetten: &uit=huis in de link. Alleen dit scherm bekijken: &huis=vast
 'use strict';
 const HuisScherm = (function () {
-  const FW = 1622, FH = 955;                                  // maat van het beeld
-  const KAART = { zon: [905, 158], net: [1405, 205], huis: [905, 398], batterij: [1035, 712], auto: [290, 768] };
-  const LIJN = { zon: [[905, 205], [905, 350]], net: [[1330, 250], [1180, 330], [1005, 385]], batterij: [[1080, 660], [1165, 560], [1000, 420]],
-    auto: [[805, 415], [560, 560], [385, 610], [300, 715]] };   // lijnen lopen naar het huis; auto juist ervandaan
+  const FW = 1740, FH = 1024;                                 // maat van het beeld (voorkant)
+  const KAART = { zon: [650, 120], net: [1545, 130], huis: [860, 800], batterij: [1545, 500], auto: [1545, 880] };
+  const LIJN = { zon: [[800, 160], [900, 200], [780, 470], [850, 715]], net: [[1395, 160], [1200, 300], [1060, 480], [930, 715]], batterij: [[1395, 500], [1200, 520], [1080, 620], [980, 715]],
+    auto: [[1010, 790], [1120, 690], [1195, 600], [1300, 720], [1400, 850]] };   // de auto-lijn loopt langs de laadpaal aan de gevel
   const ICOON = {
     zon: '<circle cx="12" cy="12" r="4.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/>',
     net: '<path d="M13 2L5 14h6l-1 8 8-12h-6z"/>', huis: '<path d="M3 11l9-8 9 8M5.5 9.5V21h13V9.5M10 21v-6h4v6"/>',
@@ -26,7 +26,7 @@ const HuisScherm = (function () {
   .hf-k.aan{border-color:var(--kl);box-shadow:0 0 16px -2px var(--kl),0 6px 20px rgba(0,0,0,.4)}
   .hf-w{left:20px;top:18px;padding:10px 18px 11px}.hf-w b{display:block;font-size:46px;line-height:1;font-weight:600;font-variant-numeric:tabular-nums}
   .hf-w span{display:block;font-size:16px;margin-top:5px;color:#dfe4eb}
-  .hf-d{right:20px;bottom:18px;width:262px;padding:10px 16px 11px;font-size:15px}.hf-d h2{margin:0 0 3px;font-size:17px}
+  .hf-d{left:20px;bottom:18px;width:262px;padding:10px 16px 11px;font-size:15px}.hf-d h2{margin:0 0 3px;font-size:17px}
   .hf-d p{margin:0;display:flex;justify-content:space-between;line-height:1.65;color:#d3d9e1;white-space:nowrap}.hf-d p b{color:#fff}
   @media(min-width:1200px){.hf-k{width:215px;padding:11px 16px}.hf-k div{font-size:18px}.hf-k b{font-size:30px}.hf-k small{font-size:17px}.hf-w b{font-size:58px}.hf-w span{font-size:20px}.hf-d{width:325px;font-size:19px}.hf-d h2{font-size:21px}}`;
   function maak(plaats, opties) {
