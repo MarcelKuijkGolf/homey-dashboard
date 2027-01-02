@@ -357,6 +357,13 @@
   #luchtfoto, #huisscherm { position: fixed; inset: 0; z-index: 4; opacity: 0; visibility: hidden;
     transition: opacity 1.2s ease, visibility 0s 1.2s; }
   #luchtfoto.aan, #huisscherm.aan { opacity: 1; visibility: visible; transition: opacity 1.2s ease; }
+  body.veeg #luchtfoto, body.veeg #huisscherm { transition-duration: .35s; }
+  html, body { touch-action: pan-y; }
+  #schermstip { position: fixed; left: 50%; top: 8px; z-index: 5; transform: translateX(-50%); display: flex; gap: 9px;
+    padding: 8px 13px; border-radius: 14px; background: rgba(18,28,40,.72); opacity: 0; transition: opacity .3s; pointer-events: none; }
+  #schermstip.aan { opacity: 1; }
+  #schermstip i { width: 9px; height: 9px; border-radius: 50%; background: rgba(255,255,255,.38); }
+  #schermstip i.aan { background: #fff; }
   body.nacht #luchtfoto, body.nacht #huisscherm { filter: brightness(.7); }
   .melding { position: fixed; bottom: 6px; right: 14px;
     font-size: 12px; color: var(--muted); }
@@ -518,6 +525,7 @@
 
 <div id="luchtfoto" aria-hidden="true"></div>
 <div id="huisscherm" aria-hidden="true"></div>
+<div id="schermstip" aria-hidden="true"></div>
 
 <script src="extra.js?v=2026-12-20-04"></script>
 <script src="luchtfoto.js?v=2026-12-31-02"></script>
@@ -543,7 +551,7 @@ if (H && H.includes(':')) {
 const VAR_NAAM = P.get('var') || Q.get('var') || 'Dashboard data';
 const VERVERS_MS = 60000;
 // bij elke wijziging ophogen, dan laadt de Nest Hub de nieuwe versie
-const VERSIE = '2026-12-31-04';
+const VERSIE = '2027-01-02-01';
 const WISSEL_MS = 15000;
 
 // 09-11-2026 MK Z = eigen zon: batterij laadt met zelf opgewekte stroom
@@ -1234,18 +1242,19 @@ setInterval(() => {
   if (Date.now() < handTot) return;
   schermStap(1);
 }, WISSEL_MS);
-function swipe(el, fn) {
+// negeer = selector van delen die zelf al op vegen reageren
+function swipe(el, fn, negeer) {
   let x0 = null, y0 = null;
-  const start = (x, y) => { x0 = x; y0 = y; };
+  const start = (x, y, doel) => { x0 = negeer && doel.closest && doel.closest(negeer) ? null : x; y0 = y; };
   const eind = (x, y) => {
     if (x0 == null) return;
     const dx = x - x0, dy = y - y0;
     x0 = null;
     if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) fn(dx < 0 ? 1 : -1);
   };
-  el.addEventListener('touchstart', e => start(e.touches[0].clientX, e.touches[0].clientY), { passive: true });
+  el.addEventListener('touchstart', e => start(e.touches[0].clientX, e.touches[0].clientY, e.target), { passive: true });
   el.addEventListener('touchend', e => eind(e.changedTouches[0].clientX, e.changedTouches[0].clientY));
-  el.addEventListener('mousedown', e => start(e.clientX, e.clientY));
+  el.addEventListener('mousedown', e => start(e.clientX, e.clientY, e.target));
   el.addEventListener('mouseup', e => eind(e.clientX, e.clientY));
 }
 swipe(document.querySelector('.tile.chart'), r => { handTot = Date.now() + 60000; schermStap(r); });
@@ -1299,14 +1308,16 @@ async function nieuweVersie() {
 setInterval(nieuweVersie, 5 * 60000);
 
 // 31-12-2026 MK volledige schermen om en om: dashboard 60 s, luchtfoto 30 s, huis met energiestromen 30 s.
-// Tik op de luchtfoto of het huis = terug naar het dashboard, veeg over de bovenste balk = volgend scherm.
+// Tik op de luchtfoto of het huis = terug naar het dashboard.
+// 02-01-2027 MK overal vegen: links = volgend scherm, rechts = vorig; daarna blijft het gekozen scherm 60 s staan.
+// Vegen op de grafiek en het klimaat wisselt zoals altijd alleen die tegel.
 // Bij een rode balk blijft het dashboard staan. Uit: &uit=luchtfoto,huis. Altijd aan: &luchtfoto=vast of &huis=vast
 (function () {
   if (typeof Luchtfoto === 'undefined') return;
   const uit = String(P.get('uit') || Q.get('uit') || '').split(',').map(s => s.trim());
-  const DASH_MS = 60000, SCHERM_MS = 30000;
+  const DASH_MS = 60000, SCHERM_MS = 30000, VEEG_MS = 60000;
   const lijst = []; // { naam, vak, s, klaar, stopT }
-  let nu = null, volgend = 0, timer = null;
+  let nu = null, volgend = 0, timer = null, geveegd = 0, stipT = null;
   const vast = ['luchtfoto', 'huis'].find(n => (P.get(n) || Q.get(n)) === 'vast');
   const rood = () => ['alarm', 'waarsch'].some(id => getComputedStyle($(id)).display !== 'none');
   function voegToe(naam, id, maak) {
@@ -1315,7 +1326,7 @@ setInterval(nieuweVersie, 5 * 60000);
       const l = { naam, vak: $(id), s: maak($(id)), klaar: false, stopT: null };
       lijst.push(l);
       l.s.klaar.then(() => { l.klaar = true; if (vast) toon(l); }).catch(e => console.warn(naam, e.message));
-      l.vak.addEventListener('click', () => toon(null));
+      l.vak.addEventListener('click', () => { if (Date.now() - geveegd > 400) toon(null); });
       return l.s;
     } catch (e) { console.warn(naam + ' uit:', e.message); return null; }
   }
@@ -1337,12 +1348,25 @@ setInterval(nieuweVersie, 5 * 60000);
     if (volgend < lijst.length) return toon(lijst[volgend]);
     volgend = 0; toon(null);
   }
+  function veeg(r) {
+    const rij = [null, ...lijst.filter(l => l.klaar)];
+    if (vast || rij.length < 2 || rood()) return;
+    geveegd = Date.now();
+    document.body.classList.add('veeg');                 // vlotter overvloeien dan bij de automatische wissel
+    setTimeout(() => document.body.classList.remove('veeg'), 500);
+    const i = (rij.indexOf(nu) + r + rij.length) % rij.length;
+    toon(rij[i]);
+    if (!nu) volgend = 0;
+    clearTimeout(timer); timer = setTimeout(stap, VEEG_MS);
+    const st = $('schermstip'); st.innerHTML = rij.map((l, k) => '<i' + (k === i ? ' class="aan"' : '') + '></i>').join('');
+    st.classList.add('aan'); clearTimeout(stipT); stipT = setTimeout(() => st.classList.remove('aan'), 2500);
+  }
   const lf = voegToe('luchtfoto', 'luchtfoto', el => Luchtfoto.maak(el, { fps: 20 }));
   const hs = typeof HuisScherm === 'undefined' ? null : voegToe('huis', 'huisscherm', el => HuisScherm.maak(el));
   if (!lijst.length) return;
   Luchtfoto.weerLus(w => [lf, hs].forEach(s => s && s.zet({ weer: w })));
   setInterval(() => { if (nu) { if (rood()) toon(null); else nu.s.zet({ energie: laatste }); } }, 5000);
-  swipe(document.querySelector('.top'), stap);
+  swipe(document, veeg, '.tile.chart, .tile.klimaat');
   timer = setTimeout(stap, DASH_MS);
 })();
 </script>
